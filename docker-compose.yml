@@ -1,0 +1,41 @@
+# Default (SQLite):      docker compose up -d --build
+# With PostgreSQL:       set DATABASE_URL to the postgres URL in .env, then
+#                        docker compose --profile postgres up -d --build
+
+services:
+  app:
+    build: .
+    image: chess-software:latest
+    container_name: chess-software
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:8000"     # reachable on the LAN at http://<host-ip>:8000
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/chess.db}
+      STOCKFISH_PATH: /usr/games/stockfish
+    volumes:
+      - chess-data:/app/data
+
+  db:
+    image: postgres:16-alpine
+    container_name: chess-software-db
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chess}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chess}
+      POSTGRES_DB: ${POSTGRES_DB:-chess}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chess} -d ${POSTGRES_DB:-chess}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  chess-data:
+  postgres-data:

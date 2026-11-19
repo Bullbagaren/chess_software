@@ -1,0 +1,23 @@
+[project]
+name = "chess-software"
+version = "0.1.0"
+description = "Self-hosted chess tournament manager and game analysis with Lichess / Chess.com integration"
+readme = "README.md"
+requires-python = ">=3.12"
+# Dependencies live in requirements.txt / requirements-dev.txt
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true

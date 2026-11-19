@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Config & secrets
+.env
+
+# Local data (SQLite DB, uploaded PGNs)
+data/*
+!data/.gitkeep

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Create account · Chess Software{% endblock %}
+
+{% macro field(name, label, type="text", hint=None, autocomplete=None, required=False, keep=True, mark_optional=True) %}
+<div class="field{% if errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}{% if not required and mark_optional %} <span class="optional">optional</span>{% endif %}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}"
+         {% if keep %}value="{{ values.get(name, '') }}"{% endif %}
+         {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+         {% if required %}required{% endif %}
+         {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+  {% if errors.get(name) %}
+    <p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>
+  {% elif hint %}
+    <p class="field-hint" id="{{ name }}-hint">{{ hint }}</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="auth-wrap">
+  <section class="card auth-card">
+
+    {% if created_user %}
+      <div class="auth-success">
+        <span class="success-icon" aria-hidden="true">✓</span>
+        <h1>Welcome, {{ created_user.username }}!</h1>
+        <p class="subtle">
+          Your account has been created{% if created_user.role == "admin" %} — as the first user you are the
+          <strong>admin</strong> of this server{% endif %}.
+        </p>
+        <a class="btn btn-primary" href="/">Go to dashboard</a>
+      </div>
+
+    {% elif not registration_open %}
+      <h1>Registration is closed</h1>
+      <p class="subtle">New accounts on this server are created by the administrator. Ask them for an invite.</p>
+      <a class="btn btn-ghost" href="/">Back to dashboard</a>
+
+    {% else %}
+      <div class="auth-head">
+        <h1>Create account</h1>
+        <p class="subtle">Track your rating, analyze your games and join tournaments.</p>
+      </div>
+
+      {% if errors %}
+      <div class="form-alert" role="alert">Please fix the highlighted fields.</div>
+      {% endif %}
+
+      <form method="post" action="/register" class="form" novalidate>
+        {{ field("username", "Username", hint="3–30 characters: letters, numbers, - and _", autocomplete="username", required=True) }}
+        {{ field("email", "Email", type="email", autocomplete="email", required=True) }}
+
+        <div class="field-row">
+          {{ field("password", "Password", type="password", hint="At least 8 characters", autocomplete="new-password", required=True, keep=False) }}
+          {{ field("password_confirm", "Confirm password", type="password", autocomplete="new-password", required=True, keep=False) }}
+        </div>
+
+        <fieldset class="form-section">
+          <legend>Chess accounts</legend>
+          <p class="subtle small">Optional — link them now or later. They're used to fetch your games and rating history.</p>
+          <div class="field-row three">
+            {{ field("lichess_username", "Lichess username", mark_optional=False) }}
+            {{ field("chesscom_username", "Chess.com username", mark_optional=False) }}
+            {{ field("fide_id", "FIDE ID", mark_optional=False) }}
+          </div>
+        </fieldset>
+
+        <button class="btn btn-primary btn-block" type="submit">Create account</button>
+      </form>
+    {% endif %}
+
+  </section>
+</div>
+{% endblock %}

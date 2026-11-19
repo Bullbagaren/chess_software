@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · Chess Software{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="subtle">Analyze your games, run tournaments and keep track of your rating.</p>
+  </div>
+  <a class="btn btn-ghost" href="/settings/accounts">Link Lichess / Chess.com</a>
+</section>
+
+<section class="actions" aria-label="Quick actions">
+  <a class="action-card" href="/analysis">
+    <span class="action-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>
+    </span>
+    <span class="action-text">
+      <span class="action-title">Analyze a game</span>
+      <span class="action-desc">Paste a PGN or fetch your latest Lichess / Chess.com game and run it through Stockfish.</span>
+    </span>
+    <span class="action-arrow" aria-hidden="true">→</span>
+  </a>
+
+  <a class="action-card" href="/tournaments/new">
+    <span class="action-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>
+    </span>
+    <span class="action-text">
+      <span class="action-title">Create a tournament</span>
+      <span class="action-desc">Round robin, Swiss or knockout with automatic pairings and live standings.</span>
+    </span>
+    <span class="action-arrow" aria-hidden="true">→</span>
+  </a>
+
+  <a class="action-card" href="/stats">
+    <span class="action-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 20V11M12 20V5M18 20v-6"/></svg>
+    </span>
+    <span class="action-text">
+      <span class="action-title">View statistics</span>
+      <span class="action-desc">Results by opening, color and time control — see where you win and lose.</span>
+    </span>
+    <span class="action-arrow" aria-hidden="true">→</span>
+  </a>
+</section>
+
+<section class="card rating-card viz-root" aria-labelledby="rating-title">
+  <div class="card-head">
+    <h2 id="rating-title">Rating history</h2>
+    <div class="filters">
+      <div class="segmented" role="group" aria-label="Platform" id="platform-filter">
+        <button type="button" data-platform="lichess" aria-pressed="true">Lichess</button>
+        <button type="button" data-platform="chesscom" aria-pressed="false">Chess.com</button>
+        <button type="button" data-platform="FIDE" aria-pressed="false">FIDE</button>
+      </div>
+      <div class="segmented" role="group" aria-label="Time range" id="range-filter">
+        <button type="button" data-range="90" aria-pressed="false">3M</button>
+        <button type="button" data-range="365" aria-pressed="true">1Y</button>
+        <button type="button" data-range="all" aria-pressed="false">All</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tiles" id="rating-tiles">
+    {% for tc in ["Bullet", "Blitz", "Rapid", "Classical"] %}
+    <div class="tile" data-tc="{{ tc | lower }}">
+      <div class="tile-label"><span class="swatch" aria-hidden="true"></span>{{ tc }}</div>
+      <div class="tile-value">—</div>
+      <div class="tile-delta">&nbsp;</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="chart" id="rating-chart">
+    <div class="empty-state" id="rating-empty">
+      <p class="empty-title">No rating data yet</p>
+      <p class="subtle">Link your Lichess or Chess.com account and your rating history will appear here.</p>
+      <a class="link" href="/?demo=1">Preview with sample data</a>
+    </div>
+  </div>
+  <ul class="legend" id="rating-legend" hidden></ul>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <h2>Recent games</h2>
+      <a class="link" href="/games">View all</a>
+    </div>
+    {% if recent_games %}
+      {# TODO: render game list #}
+    {% else %}
+      <div class="empty-state compact">
+        <p class="subtle">No games yet. Import a PGN or sync your online accounts.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Your tournaments</h2>
+      <a class="link" href="/tournaments">View all</a>
+    </div>
+    {% if tournaments %}
+      {# TODO: render tournament list #}
+    {% else %}
+      <div class="empty-state compact">
+        <p class="subtle">You're not in any tournaments yet.</p>
+        <a class="btn btn-ghost btn-sm" href="/tournaments/new">Create one</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<script id="rating-data" type="application/json">{{ rating_history | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/rating-chart.js') }}" defer></script>
+{% endblock %}

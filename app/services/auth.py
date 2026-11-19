@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Role, User
-from app.security import hash_password
+from app.security import hash_password, verify_password
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,30}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -22,6 +22,27 @@ class RegistrationError(Exception):
     def __init__(self, errors: dict[str, str]):
         super().__init__("; ".join(f"{k}: {v}" for k, v in errors.items()))
         self.errors = errors
+
+
+# Checked when the username doesn't exist, so a failed login takes the same time either way
+# (otherwise response time would reveal which usernames exist)
+_DUMMY_HASH = hash_password("not-a-real-password")
+
+
+def authenticate(db: Session, login: str, password: str) -> User | None:
+    """Return the user if `login` (username or email) and password match an active account."""
+    login = login.strip()
+    user = db.scalar(
+        select(User).where(
+            (func.lower(User.username) == login.lower()) | (User.email == login.lower())
+        )
+    )
+    if user is None:
+        verify_password(_DUMMY_HASH, password)
+        return None
+    if not verify_password(user.password_hash, password) or not user.is_active:
+        return None
+    return user
 
 
 def user_count(db: Session) -> int:

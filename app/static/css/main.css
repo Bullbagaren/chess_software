@@ -156,7 +156,7 @@ a { color: inherit; }
   color: var(--accent-ink);
   font-size: 20px;
 }
-.nav { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+.nav { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; }
 .nav a {
   padding: 6px 12px;
   border-radius: var(--radius-sm);
@@ -202,7 +202,31 @@ a { color: inherit; }
 .btn-primary:hover { filter: brightness(1.15); }
 .btn-sm { padding: 6px 12px; font-size: 0.9rem; }
 .btn-block { width: 100%; justify-content: center; padding: 11px 16px; }
-.topbar-cta { flex: none; }
+
+/* Account area in the top bar */
+.topbar-account { display: flex; align-items: center; gap: 8px; flex: none; }
+.inline-form { margin: 0; }
+.user-chip { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9rem; }
+.user-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+.role-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 
 /* =========================================================
    Forms & account pages
@@ -210,6 +234,8 @@ a { color: inherit; }
 .small { font-size: 0.85rem; }
 .auth-wrap { display: flex; justify-content: center; }
 .auth-card { width: 100%; max-width: 640px; padding: 32px; }
+.auth-card-narrow { max-width: 440px; }
+.auth-foot { margin-top: 20px; text-align: center; font-size: 0.9rem; }
 .auth-head { margin-bottom: 24px; }
 .auth-head .subtle { margin-top: 4px; }
 
@@ -452,6 +478,7 @@ a { color: inherit; }
   .container { padding: 20px 16px 48px; gap: 18px; }
   .topbar-inner { padding: 0 16px; gap: 12px; }
   .brand span:last-child { display: none; }
+  .user-name, .role-badge { display: none; }
   h1 { font-size: 1.5rem; }
   .card { padding: 16px; }
   .tiles { grid-template-columns: repeat(2, 1fr); }

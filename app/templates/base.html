@@ -27,9 +27,25 @@
         <a href="/tournaments" {% if active_page == "tournaments" %}aria-current="page"{% endif %}>Tournaments</a>
         <a href="/stats" {% if active_page == "stats" %}aria-current="page"{% endif %}>Statistics</a>
       </nav>
-      {% if active_page != "register" %}
-      <a class="btn btn-primary btn-sm topbar-cta" href="/register">Create account</a>
-      {% endif %}
+      <div class="topbar-account">
+        {% if current_user %}
+          <span class="user-chip" title="Logged in as {{ current_user.username }}">
+            <span class="user-avatar" aria-hidden="true">{{ current_user.username[0] | upper }}</span>
+            <span class="user-name">{{ current_user.username }}</span>
+            {% if current_user.role == "admin" %}<span class="role-badge">admin</span>{% endif %}
+          </span>
+          <form method="post" action="/logout" class="inline-form">
+            <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
+          </form>
+        {% else %}
+          {% if active_page != "login" %}
+          <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+          {% endif %}
+          {% if active_page != "register" %}
+          <a class="btn btn-primary btn-sm" href="/register">Create account</a>
+          {% endif %}
+        {% endif %}
+      </div>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
       </button>

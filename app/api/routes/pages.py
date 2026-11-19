@@ -3,16 +3,11 @@
 import logging
 import random
 from datetime import date, timedelta
-from pathlib import Path
-
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 
 from app.integrations import fide
-
-TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "templates"
-templates = Jinja2Templates(directory=TEMPLATES_DIR)
+from app.templating import templates
 
 router = APIRouter(include_in_schema=False)
 log = logging.getLogger(__name__)

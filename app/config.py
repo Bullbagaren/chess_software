@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     secret_key: str = "change-me"
     # When false, only the very first account (which becomes admin) can be created via the website
     allow_registration: bool = True
+    # FIDE Dutch Swiss pairing engine (bbpPairings), installed in the Docker image
+    bbppairings_path: str = "/usr/local/bin/bbpPairings"
 
 
 @lru_cache

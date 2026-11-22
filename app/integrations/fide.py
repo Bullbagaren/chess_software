@@ -89,7 +89,9 @@ async def _get(client: httpx.AsyncClient, path: str) -> str:
 
 
 def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT, follow_redirects=True)
+    return httpx.AsyncClient(
+        headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT, follow_redirects=True
+    )
 
 
 async def get_profile(fide_id: str) -> FideProfile:

@@ -3,6 +3,7 @@
 import logging
 import random
 from datetime import date, timedelta
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
@@ -48,7 +49,9 @@ def _demo_rating_history() -> list[dict]:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def dashboard(request: Request, demo: bool = False, fide_id: str | None = None) -> HTMLResponse:
+async def dashboard(
+    request: Request, demo: bool = False, fide_id: str | None = None
+) -> HTMLResponse:
     # TODO: load the user's real rating snapshots (and linked FIDE ID) from the database
     rating_history = _demo_rating_history() if demo else []
 

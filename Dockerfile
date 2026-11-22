@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Stage 1: build the virtualenv ----------
-FROM python:3.12-slim-bookworm AS builder
+FROM python:3.12-slim-trixie AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -14,8 +14,19 @@ COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
 
-# ---------- Stage 2: runtime image ----------
-FROM python:3.12-slim-bookworm AS runtime
+# ---------- Stage 2: Swiss pairing engine ----------
+# bbpPairings: FIDE (Dutch) system, rules in force from 1 Feb 2026. Apache-2.0.
+# Engine of the FIDE-endorsed SwissSys. Prebuilt for Linux x86-64 only, and needs
+# glibc 2.38+ — the reason the images use Debian 13 (trixie) rather than 12 (bookworm).
+FROM python:3.12-slim-trixie AS pairing-engine
+ADD --checksum=sha256:bffd2d5a4dc9d86eb3d9886339e8ca446d88683f77559f0889ea0d2040e7d827 \
+    https://github.com/BieremaBoyzProgramming/bbpPairings/releases/download/v6.0.0/bbpPairings-v6.0.0-x86_64-pc-linux.tar.gz \
+    /tmp/bbpPairings.tar.gz
+RUN mkdir /bbp && tar -xzf /tmp/bbpPairings.tar.gz -C /bbp --strip-components=1
+
+
+# ---------- Stage 3: runtime image ----------
+FROM python:3.12-slim-trixie AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -26,6 +37,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends stockfish \
     && rm -rf /var/lib/apt/lists/*
+
+# Swiss pairing engine (see stage 2) + its license
+COPY --from=pairing-engine /bbp/bbpPairings.exe /usr/local/bin/bbpPairings
+COPY --from=pairing-engine /bbp/LICENSE.txt /bbp/Apache-2.0.txt /usr/share/doc/bbpPairings/
 
 # Non-root user
 RUN useradd --create-home --uid 1000 chess

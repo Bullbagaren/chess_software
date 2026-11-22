@@ -210,11 +210,21 @@
     </span>
     {% endif %}
   </div>
+  {% if board and standings.by_table %}
+  <p class="subtle small padded-x standings-note">
+    Each table is its own Monrad group. <strong>Pos.</strong> is the player's position at their table —
+    score group first, then the order from before the previous round — and it is the order the next round
+    is paired from, so no two players share a place.
+  </p>
+  {% endif %}
+  {% set show_table = show_table and not (board and standings.by_table) %}{# shown as group headers instead #}
   <div class="table-scroll">
     <table class="table standings-table">
       <thead>
         <tr>
-          {% if board %}
+          {% if board and standings.by_table %}
+          <th scope="col" class="num col-rank"><abbr title="Monrad position at the table">Pos.</abbr></th>
+          {% elif board %}
           <th scope="col" class="num col-rank">#</th>
           {% else %}
           <th scope="col" class="num col-narrow">Seed</th>
@@ -237,6 +247,11 @@
         {% if board %}
           {% for row in standings.rows %}
           {% set p = row.player %}
+          {% if standings.by_table and (loop.first or p.table != standings.rows[loop.index0 - 1].player.table) %}
+          <tr class="table-group">
+            <th colspan="99" scope="rowgroup">{{ "Table " ~ p.table if p.table else "Not seated yet" }}</th>
+          </tr>
+          {% endif %}
           <tr class="{{ ['is-leader' if row.rank == 1 and standings.has_results, 'is-withdrawn' if not row.player.is_active] | select | join(' ') }}">
             <td class="num rank">{{ row.rank }}</td>
             <td>{{ p.name }}{% if p.user_id %} <span class="role-badge" title="Registered user on this server">member</span>{% endif %}{% if not p.is_active %} <span class="role-badge withdrawn-badge" title="Left the tournament — not paired any more">withdrawn</span>{% endif %}</td>

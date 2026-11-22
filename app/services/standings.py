@@ -8,12 +8,14 @@ Games without a result give no points yet; they are counted as `pending`.
 Tiebreaks (simplified — no virtual opponents for byes):
   Swiss         Buchholz: sum of the current points of every opponent played
   Round robin   Sonneborn-Berger: points of beaten opponents + half of drawn opponents' points
-  Schackfyran   none — ties keep seed order
+  Schackfyran   none — Monrad has no ties: each player has a unique position at their
+                table (score group, then the order from before the previous round)
 """
 
 from dataclasses import dataclass, field
 
 from app.models import Tournament, TournamentFormat, TournamentPlayer
+from app.services import rounds as rounds_service
 from app.services.pairing import Result, schackfyran
 
 POINT_SYSTEMS = {
@@ -72,6 +74,8 @@ class Standings:
     tiebreak_help: str | None
     pending: int  # games without a result
     has_results: bool
+    # Schackfyran: rows grouped by table, rank = Monrad position at the table (unique)
+    by_table: bool = False
 
 
 def format_points(value: float) -> str:
@@ -149,11 +153,15 @@ def compute(tournament: Tournament) -> Standings:
                 if o in rows and r in ("W", "D")
             )
 
-    ordered = sorted(
-        rows.values(),
-        key=lambda r: (-r.points, -(r.tiebreak or 0), r.player.seed, r.player.id),
-    )
-    _assign_ranks(ordered, key=lambda r: (r.points, r.tiebreak))
+    by_table = fmt == TournamentFormat.SCHACKFYRAN and any(r.player.table for r in rows.values())
+    if by_table:
+        ordered = _monrad_positions(tournament, rows)
+    else:
+        ordered = sorted(
+            rows.values(),
+            key=lambda r: (-r.points, -(r.tiebreak or 0), r.player.seed, r.player.id),
+        )
+        _assign_ranks(ordered, key=lambda r: (r.points, r.tiebreak))
 
     # Team standings: sum of the members' points
     teams: dict[str, TeamRow] = {}
@@ -170,4 +178,31 @@ def compute(tournament: Tournament) -> Standings:
 
     label, help_text = TIEBREAK_LABELS.get(fmt, (None, None))
     has_results = any(r.played or r.byes for r in ordered)
-    return Standings(ordered, team_rows, label, help_text, pending_total, has_results)
+    return Standings(
+        ordered, team_rows, label, help_text, pending_total, has_results, by_table=by_table
+    )
+
+
+def _monrad_positions(tournament: Tournament, rows: dict[int, PlayerRow]) -> list[PlayerRow]:
+    """Schackfyran: each table is its own Monrad group, and every player has a unique
+    position at their table ("ett nytt nummer efter varje rond och den nya placeringen"):
+    score groups, and within a group the order from before the previous round.
+
+    Uses the same position_order() the pairing uses, so the scoreboard always shows the
+    order the next round will be paired from. rank = position at the table (1, 2, 3, ...).
+    Rows come table by table (A, B, ...); players without a table (late, unseated) last.
+    """
+    history = rounds_service.build_history(tournament, missing_as_unknown=True)
+    ordered: list[PlayerRow] = []
+    for label in tournament.table_labels:
+        at_table = [r.player for r in rows.values() if r.player.table == label]
+        for position, player in enumerate(schackfyran.position_order(at_table, history), 1):
+            row = rows[player.id]
+            row.rank = position
+            ordered.append(row)
+    unseated = sorted(
+        (r for r in rows.values() if not r.player.table), key=lambda r: r.player.seed
+    )
+    for row in unseated:
+        row.rank = 0
+    return ordered + unseated

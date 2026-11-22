@@ -164,3 +164,39 @@ def test_other_formats_keep_chess_results():
     page = client.get(f"/tournaments/{tid}").text
     options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', page)
     assert {label for value, label in options if value} == {"1-0", "½-½", "0-1"}
+
+
+def test_schackfyran_standings_are_unique_monrad_positions_per_table():
+    from app.services import rounds as rounds_service
+    from app.services.pairing import schackfyran as sf
+    from app.services.tournaments import get_tournament
+
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 16, rounds="4", boards_per_table="4")
+    client = client_for(organizer)
+    pair(client, tid, 1)  # two tables of 8
+    results(client, tid, 1, ["1/2-1/2"] * 8)  # everyone draws: one big score group
+
+    s = compute(tid)
+    assert s.by_table
+    by_table: dict[str, list] = {}
+    for row in s.rows:
+        by_table.setdefault(row.player.table, []).append(row)
+    with SessionLocal() as db:
+        t = get_tournament(db, tid)
+        history = rounds_service.build_history(t, missing_as_unknown=True)
+        for label, rows in by_table.items():
+            # 1, 2, 3 ... per table — nobody shares a place, even with equal points
+            assert [r.rank for r in rows] == list(range(1, len(rows) + 1))
+            at_table = [p for p in t.players if p.table == label]
+            expected = [p.id for p in sf.position_order(at_table, history)]
+            assert [r.player.id for r in rows] == expected  # the order the pairing uses
+
+    page = client.get(f"/tournaments/{tid}").text
+    assert "Pos.</abbr>" in page and ">Table A<" in page and ">Table B<" in page
+
+    # Round 2 is paired from exactly this order: position 1 plays on board 1 of each table
+    pair(client, tid, 2)
+    for label, rows in by_table.items():
+        board_one = next(g for g in games(tid, 2) if g.table == label and g.board == 1)
+        assert rows[0].player.id in (board_one.white_id, board_one.black_id)

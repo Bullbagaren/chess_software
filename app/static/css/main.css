@@ -794,6 +794,17 @@ tr.is-withdrawn .cell-input { color: var(--ink-2); background: var(--surface-sun
 .standings-table tr.is-leader .rank { color: var(--ink); }
 .standings-table abbr { text-decoration: underline dotted; cursor: help; }
 .standings-table .warn-dot { margin-left: 6px; vertical-align: 1px; }
+.standings-table tr.table-group th {
+  padding-top: 14px;
+  background: var(--surface-sunken);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  text-align: left;
+}
+.standings-note { margin: -6px 0 10px; max-width: 90ch; }
 
 .padded-x { padding-left: 20px; padding-right: 20px; }
 .form-actions.padded { padding: 16px 20px; border-top: 1px solid var(--border); }

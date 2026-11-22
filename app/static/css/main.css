@@ -733,6 +733,36 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .missing-list a { font-weight: 600; }
 .warning-actions { display: flex; justify-content: flex-end; gap: var(--btn-gap); flex-wrap: wrap; }
 
+/* Modify page */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.edit-table td { padding-top: 8px; padding-bottom: 8px; vertical-align: middle; }
+.edit-table .col-rating { width: 110px; }
+.edit-table .col-action { width: 1%; text-align: right; white-space: nowrap; }
+.cell-input {
+  width: 100%;
+  min-width: 120px;
+  padding: 7px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.cell-input.cell-short { min-width: 70px; max-width: 100px; }
+.cell-input:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+.cell-input:invalid { border-color: var(--error); }
+tr.is-withdrawn td { color: var(--ink-muted); }
+tr.is-withdrawn .cell-input { color: var(--ink-2); background: var(--surface-sunken); }
+.withdrawn-badge { color: var(--ink-muted); }
+.add-hint { margin-bottom: 14px; max-width: 75ch; }
+.add-player-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--btn-gap); }
+.add-player-form .field { flex: 2 1 200px; }
+.add-player-form .field-rating { flex: 0 1 140px; }
+.add-player-form .btn { flex: none; }
+
 /* Scoreboard */
 .standings-table .col-rank { width: 56px; }
 .standings-table .col-points { width: 90px; }
@@ -800,6 +830,9 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   .player-list.with-team .player-row { grid-template-columns: 24px 1fr 1fr 64px 32px; }
   .games-table .small { display: none; } /* team names: shown in the standings instead */
   .hide-sm { display: none; } /* secondary scoreboard columns, so Points stays on screen */
+  .edit-table td, .edit-table th { padding-left: 6px; padding-right: 6px; }
+  .edit-table .cell-input { min-width: 0; padding: 7px 8px; }
+  .edit-table .col-action .btn { padding-left: 10px; padding-right: 10px; }
   .games-table td, .games-table th { padding-left: 10px; padding-right: 10px; }
   h1 { font-size: 1.5rem; }
   .card { padding: 16px; }

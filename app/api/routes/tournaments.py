@@ -10,6 +10,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.models import TournamentFormat
 from app.services import rounds as rounds_service
 from app.services import standings
+from app.services import tournament_players as players_service
 from app.services import tournaments as service
 from app.services.pairing import PairingError, swiss
 from app.templating import templates
@@ -231,20 +232,129 @@ async def save_results(
     return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
 
 
+# ---------- Modify (ongoing tournaments only) ----------
+
+def _modifiable(request: Request, db, tournament_id: int, user):
+    """The tournament if this user may modify it now; otherwise a response to return."""
+    if user is None:
+        return None, _login_redirect(request)
+    tournament = _get_or_404(db, tournament_id)
+    if not rounds_service.can_arbitrate(user, tournament):
+        raise HTTPException(status_code=403, detail="Only the organizer or an arbiter can modify.")
+    if not tournament.can_modify:
+        _flash(request, "error", "Only ongoing tournaments can be modified.")
+        return None, RedirectResponse(f"/tournaments/{tournament.id}", status_code=303)
+    return tournament, None
+
+
+def _edit_url(tournament_id: int, anchor: str = "") -> str:
+    return f"/tournaments/{tournament_id}/edit{anchor}"
+
+
 @router.get("/{tournament_id}/edit", response_class=HTMLResponse, response_model=None)
 def modify_tournament(
     request: Request, tournament_id: int, db: DbSession, user: CurrentUser
 ) -> HTMLResponse | RedirectResponse:
-    """Placeholder: the modify logic comes later. Only ongoing tournaments can be modified."""
-    if user is None:
-        return _login_redirect(request)
-    tournament = service.get_tournament(db, tournament_id)
-    if tournament is None:
-        raise HTTPException(status_code=404, detail="Tournament not found")
-    if not tournament.can_modify:
-        return RedirectResponse(f"/tournaments/{tournament.id}", status_code=303)
-    # TODO: edit form (results, late entries, withdrawals, pairings) — also restrict to
-    # the organizer / arbiters / admins once roles are enforced
+    tournament, redirect = _modifiable(request, db, tournament_id, user)
+    if redirect:
+        return redirect
     return templates.TemplateResponse(
-        request, "tournaments/edit.html", {"active_page": "tournaments", "t": tournament}
+        request,
+        "tournaments/edit.html",
+        {"active_page": "tournaments", "t": tournament, "errors": {}, "add_values": {}},
     )
+
+
+@router.post("/{tournament_id}/players", response_class=HTMLResponse, response_model=None)
+async def save_players(
+    request: Request, tournament_id: int, db: DbSession, user: CurrentUser
+) -> HTMLResponse | RedirectResponse:
+    """Save names / teams / ratings for all players at once."""
+    tournament, redirect = await run_in_threadpool(_modifiable, request, db, tournament_id, user)
+    if redirect:
+        return redirect
+    form = await request.form(max_fields=4 * service.MAX_PLAYERS)
+    edits: dict[int, players_service.PlayerEdit] = {}
+    for p in tournament.players:
+        if f"name_{p.id}" in form:
+            edits[p.id] = players_service.PlayerEdit(
+                name=str(form.get(f"name_{p.id}", "")),
+                team=str(form.get(f"team_{p.id}", p.team or "")),
+                rating=str(form.get(f"rating_{p.id}", "")),
+            )
+    try:
+        changed = await run_in_threadpool(players_service.update_players, db, tournament, edits)
+    except service.TournamentError as exc:
+        db.rollback()
+        return templates.TemplateResponse(
+            request,
+            "tournaments/edit.html",
+            {
+                "active_page": "tournaments", "t": tournament, "errors": exc.errors,
+                "add_values": {}, "submitted": {k: v for k, v in form.items()},
+            },
+            status_code=422,
+        )
+    _flash(request, "success", f"Saved changes to {changed} player{'s' if changed != 1 else ''}.")
+    return RedirectResponse(_edit_url(tournament_id, "#players"), status_code=303)
+
+
+@router.post("/{tournament_id}/players/{player_id}/{action}", response_model=None)
+def change_player_status(
+    request: Request, tournament_id: int, player_id: int, action: str,
+    db: DbSession, user: CurrentUser,
+) -> RedirectResponse:
+    """Withdraw a player (not paired from the next round on) or reinstate them."""
+    tournament, redirect = _modifiable(request, db, tournament_id, user)
+    if redirect:
+        return redirect
+    player = next((p for p in tournament.players if p.id == player_id), None)
+    if player is None or action not in ("withdraw", "reinstate"):
+        raise HTTPException(status_code=404, detail="Not found")
+    if action == "withdraw":
+        players_service.withdraw(db, tournament, player)
+        _flash(
+            request, "success",
+            f"{player.name} has withdrawn and won't be paired from round "
+            f"{tournament.next_round_number} on.",
+        )
+    else:
+        warning = players_service.reinstate(db, tournament, player)
+        _flash(
+            request, "error" if warning else "success",
+            warning or f"{player.name} is back and will be paired from round "
+            f"{tournament.next_round_number}.",
+        )
+    return RedirectResponse(_edit_url(tournament_id, "#players"), status_code=303)
+
+
+@router.post("/{tournament_id}/players/add", response_class=HTMLResponse, response_model=None)
+async def add_player(
+    request: Request, tournament_id: int, db: DbSession, user: CurrentUser
+) -> HTMLResponse | RedirectResponse:
+    """Late entry."""
+    tournament, redirect = await run_in_threadpool(_modifiable, request, db, tournament_id, user)
+    if redirect:
+        return redirect
+    form = await request.form()
+    edit = players_service.PlayerEdit(
+        name=str(form.get("name", "")),
+        team=str(form.get("team", "")),
+        rating=str(form.get("rating", "")),
+    )
+    try:
+        _, message = await run_in_threadpool(players_service.add_player, db, tournament, edit)
+    except service.TournamentError as exc:
+        db.rollback()
+        tournament = await run_in_threadpool(_get_or_404, db, tournament_id)
+        return templates.TemplateResponse(
+            request,
+            "tournaments/edit.html",
+            {
+                "active_page": "tournaments", "t": tournament, "errors": exc.errors,
+                "add_values": {"name": edit.name, "team": edit.team, "rating": edit.rating},
+            },
+            status_code=422,
+        )
+    _flash(request, "success", message)
+    return RedirectResponse(_edit_url(tournament_id, "#add"), status_code=303)

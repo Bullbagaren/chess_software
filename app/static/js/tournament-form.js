@@ -1,0 +1,184 @@
+// Create-tournament form:
+//  - add/remove player rows, keep numbering and counts up to date
+//  - show the "rounds" field only where the organizer chooses it (data-manual-rounds on the radio)
+//  - show the Team column for team events (data-team-event on the radio), e.g. Schackfyran
+//  - "Paste a list of players": one per line, name first, then team and/or rating
+(function () {
+  const form = document.getElementById("tournament-form");
+  const list = document.getElementById("player-list");
+  const addBtn = document.getElementById("add-player");
+  const countEl = document.getElementById("player-count");
+  const teamCountEl = document.getElementById("team-count");
+  const hintEl = document.getElementById("players-hint");
+  const roundsField = document.getElementById("rounds-field");
+  const roundsAuto = document.getElementById("rounds-auto");
+  const boardsField = document.getElementById("boards-field");
+  const boardsInput = document.getElementById("boards_per_table");
+  const boardsAdvice = document.getElementById("boards-advice");
+  const roundsInput = document.getElementById("rounds");
+  const pastePanel = document.getElementById("paste-panel");
+  const pasteText = document.getElementById("paste-text");
+  const pasteAdd = document.getElementById("paste-add");
+  const pasteResult = document.getElementById("paste-result");
+  if (!form || !list || !addBtn) return;
+
+  const rows = () => Array.from(list.querySelectorAll(".player-row:not(.player-head)"));
+  const input = (row, field) => row.querySelector(`[name="player_${field}"]`);
+  const isEmpty = (row) => ["name", "team", "rating"].every((f) => !input(row, f).value.trim());
+  const teamEvent = () => list.classList.contains("with-team");
+
+  // ---------- Numbering & counts ----------
+  function renumber() {
+    rows().forEach((row, i) => {
+      const n = i + 1;
+      row.querySelector(".player-num").textContent = n;
+      input(row, "name").setAttribute("aria-label", `Player ${n} name`);
+      input(row, "team").setAttribute("aria-label", `Player ${n} team`);
+      input(row, "rating").setAttribute("aria-label", `Player ${n} rating`);
+      row.querySelector(".remove-player").setAttribute("aria-label", `Remove player ${n}`);
+    });
+    updateCount();
+  }
+
+  function updateCount() {
+    const filled = rows().filter((r) => input(r, "name").value.trim());
+    if (countEl) countEl.textContent = filled.length;
+    if (teamCountEl) {
+      const teams = new Set(filled.map((r) => input(r, "team").value.trim().toLowerCase()).filter(Boolean));
+      teamCountEl.textContent = `${teams.size} team${teams.size === 1 ? "" : "s"}`;
+    }
+    updateBoardsAdvice(filled.length);
+  }
+
+  // Mirrors tables_needed()/table_sizes() in app/services/pairing/schackfyran.py
+  const MIN_TABLE_MARGIN = 4;
+  function updateBoardsAdvice(playerCount) {
+    if (!boardsAdvice || !boardsInput) return;
+    const boards = parseInt(boardsInput.value, 10);
+    const rounds = parseInt(roundsInput && roundsInput.value, 10);
+    if (!boards || boards < 1 || playerCount < 2) {
+      boardsAdvice.textContent = "";
+      return;
+    }
+    const tables = Math.max(1, Math.ceil(Math.floor(playerCount / 2) / boards));
+    const smallest = 2 * Math.floor(Math.floor(playerCount / 2) / tables);
+    let text = `${playerCount} players → ${tables} table${tables === 1 ? "" : "s"} of about ${smallest}–${2 * boards} players.`;
+    if (rounds && smallest < rounds + MIN_TABLE_MARGIN && tables > 1) {
+      const needBoards = Math.ceil((rounds + MIN_TABLE_MARGIN) / 2);
+      text += ` With ${rounds} rounds, tables of at least ${rounds + MIN_TABLE_MARGIN} players (${needBoards} boards) ` +
+        "make sure the pairing doesn't run out of new opponents.";
+    }
+    boardsAdvice.textContent = text;
+  }
+  if (boardsInput) boardsInput.addEventListener("input", updateCount);
+  if (roundsInput) roundsInput.addEventListener("input", updateCount);
+
+  // ---------- Rows ----------
+  function newRow() {
+    const row = rows()[0].cloneNode(true);
+    row.querySelectorAll("input").forEach((i) => (i.value = ""));
+    return row;
+  }
+
+  function addRow(focus) {
+    const row = newRow();
+    list.appendChild(row);
+    renumber();
+    if (focus) input(row, "name").focus();
+    return row;
+  }
+
+  addBtn.addEventListener("click", () => addRow(true));
+
+  list.addEventListener("click", (e) => {
+    const btn = e.target.closest(".remove-player");
+    if (!btn) return;
+    const row = btn.closest(".player-row");
+    if (rows().length > 1) row.remove();
+    else row.querySelectorAll("input").forEach((i) => (i.value = "")); // keep at least one row
+    renumber();
+  });
+
+  // Enter moves to the next row (or adds one) instead of submitting the form
+  list.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.matches("input")) return;
+    e.preventDefault();
+    const row = e.target.closest(".player-row");
+    const all = rows();
+    const next = all[all.indexOf(row) + 1];
+    if (next) input(next, "name").focus();
+    else if (input(row, "name").value.trim()) addRow(true);
+  });
+
+  list.addEventListener("input", updateCount);
+
+  // ---------- Paste a list ----------
+  // "Anna Berg, 4A Ekskolan, 1450" -> {name, team, rating}. A number is the rating, other text the team.
+  function parseLine(line) {
+    const parts = line.split(/\t|;|,/).map((p) => p.trim()).filter(Boolean);
+    if (!parts.length) return null;
+    const player = { name: parts[0], team: "", rating: "" };
+    for (const part of parts.slice(1)) {
+      if (/^\d{1,4}$/.test(part) && !player.rating) player.rating = part;
+      else if (!player.team) player.team = part;
+    }
+    return player;
+  }
+
+  if (pasteAdd && pasteText) {
+    pasteAdd.addEventListener("click", () => {
+      const players = pasteText.value.split(/\r?\n/).map(parseLine).filter(Boolean);
+      if (!players.length) {
+        pasteResult.textContent = "Nothing to add.";
+        return;
+      }
+      // Fill empty rows first, then append — built in a fragment so hundreds of rows stay fast
+      const empty = rows().filter(isEmpty);
+      const fragment = document.createDocumentFragment();
+      players.forEach((p) => {
+        const row = empty.shift() || fragment.appendChild(newRow());
+        input(row, "name").value = p.name;
+        input(row, "team").value = p.team;
+        input(row, "rating").value = p.rating;
+      });
+      list.appendChild(fragment);
+      renumber();
+
+      const withTeam = players.filter((p) => p.team).length;
+      if (withTeam && !teamEvent()) {
+        pasteResult.textContent = `Added ${players.length} players. Teams are only shown for team events.`;
+      } else {
+        pasteResult.textContent = `Added ${players.length} player${players.length === 1 ? "" : "s"}.`;
+      }
+      pasteText.value = "";
+    });
+  }
+
+  // ---------- Format-dependent fields ----------
+  function syncFormat() {
+    const fmt = form.querySelector('[name="format"]:checked');
+    const manualRounds = !fmt || fmt.dataset.manualRounds === "true";
+    roundsField.hidden = !manualRounds;
+    roundsAuto.hidden = manualRounds;
+
+    if (boardsField) boardsField.hidden = !(fmt && fmt.dataset.multiBoardTables === "true");
+
+    const team = !!fmt && fmt.dataset.teamEvent === "true";
+    list.classList.toggle("with-team", team);
+    if (teamCountEl) teamCountEl.hidden = !team;
+    if (hintEl) {
+      hintEl.textContent = (team ? "Every player needs a team. " : "") +
+        "Rating is optional — unrated players are seeded last.";
+    }
+  }
+  form.querySelectorAll('[name="format"]').forEach((r) => r.addEventListener("change", syncFormat));
+
+  // Remove trailing empty rows on submit so the server doesn't get hundreds of blanks
+  form.addEventListener("submit", () => {
+    const all = rows();
+    for (let i = all.length - 1; i > 0 && isEmpty(all[i]); i--) all[i].remove();
+  });
+
+  syncFormat();
+  updateCount();
+})();

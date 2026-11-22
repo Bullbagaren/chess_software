@@ -1,0 +1,193 @@
+"""Pairing rounds and recording results."""
+
+import random
+
+from sqlalchemy.orm import Session
+
+from app.models import Game, Role, Round, Tournament, TournamentFormat, TournamentStatus, User
+from app.services.pairing import (
+    History,
+    Pairing,
+    PairingError,
+    Result,
+    round_robin,
+    schackfyran,
+    swiss,
+)
+
+# Accepted spellings -> stored value. Forms send the ASCII "1/2-1/2" for a draw so a
+# wrongly encoded "½" can never break saving.
+RESULT_INPUTS = {
+    "1-0": Result.WHITE_WIN.value,
+    "0-1": Result.BLACK_WIN.value,
+    "½-½": Result.DRAW.value,
+    "1/2-1/2": Result.DRAW.value,
+}
+
+
+class MissingResults(Exception):
+    """Earlier rounds have games without a result. The arbiter may pair anyway."""
+
+    def __init__(self, games: list[Game]):
+        super().__init__(f"{len(games)} game(s) without a result")
+        self.games = games
+
+
+def can_arbitrate(user: User | None, tournament: Tournament) -> bool:
+    """Admins, arbiters and the tournament's organizer may pair rounds and enter results."""
+    if user is None:
+        return False
+    return user.role in (Role.ADMIN, Role.ARBITER) or tournament.created_by_id == user.id
+
+
+def build_history(tournament: Tournament, *, missing_as_unknown: bool) -> History:
+    """The paired rounds as pairing-module input. Missing results become Result.UNKNOWN
+    (0 points each, game still counts as played) when `missing_as_unknown` is set."""
+    history: History = []
+    for rnd in tournament.paired_rounds:
+        pairings = []
+        for g in rnd.games:
+            if g.result:
+                result = Result(g.result)
+            elif g.is_bye:
+                result = None
+            else:
+                result = Result.UNKNOWN if missing_as_unknown else None
+            pairings.append(
+                Pairing(white=g.white, black=g.black, board=g.board, table=g.table, result=result)
+            )
+        history.append(pairings)
+    return history
+
+
+def _without_withdrawn(pairings: list[Pairing]) -> list[Pairing]:
+    """Round robin: a game against a withdrawn player becomes a bye for the other player."""
+    result: list[Pairing] = []
+    byes: list[Pairing] = []
+    for p in pairings:
+        players = [x for x in (p.white, p.black) if x is not None and x.is_active]
+        if len(players) == 2:
+            result.append(p)
+        elif len(players) == 1:
+            byes.append(Pairing(white=players[0], black=None, board=0))
+    for board, p in enumerate(result, start=1):
+        p.board = board
+    return result + byes
+
+
+def pair_next_round(
+    db: Session,
+    tournament: Tournament,
+    *,
+    expected_round: int | None = None,
+    ignore_missing_results: bool = False,
+    rng: random.Random | None = None,
+) -> Round:
+    """Pair the next round and save it.
+
+    Raises MissingResults if earlier games have no result (unless ignore_missing_results),
+    PairingError if the round can't be paired, swiss.EngineNotFound if the Swiss engine
+    is missing.
+    """
+    rng = rng or random.Random()
+    number = tournament.next_round_number
+
+    if expected_round is not None and expected_round != number:
+        raise PairingError(f"Round {expected_round} has already been paired.")
+    if tournament.status == TournamentStatus.FINISHED:
+        raise PairingError("This tournament is finished.")
+    if tournament.all_rounds_paired:
+        raise PairingError(f"All {tournament.rounds} rounds have already been paired.")
+
+    missing = tournament.missing_results
+    if missing and not ignore_missing_results:
+        raise MissingResults(missing)
+
+    everyone = list(tournament.players)
+    active = [p for p in everyone if p.is_active]  # withdrawn players are never paired
+    if len(active) < 2:
+        raise PairingError("Fewer than 2 active players left — nothing to pair.")
+    history = build_history(tournament, missing_as_unknown=True)
+    fmt = TournamentFormat(tournament.format)
+
+    if fmt == TournamentFormat.ROUND_ROBIN:
+        # The Berger schedule needs the full field; games against a withdrawn player
+        # become byes for the opponent
+        pairings = _without_withdrawn(round_robin.pair_round(everyone, number, history))
+    elif fmt == TournamentFormat.SWISS:
+        if not tournament.rounds:
+            raise PairingError("Set the number of rounds before pairing a Swiss tournament.")
+        if tournament.initial_colour is None:  # drawn by lot before round 1
+            tournament.initial_colour = rng.choice([swiss.WHITE, swiss.BLACK])
+        pairings = swiss.pair_round(
+            active,
+            number,
+            history,
+            total_rounds=tournament.rounds,
+            all_players=everyone,  # withdrawn players keep their pairing numbers
+            initial_colour=tournament.initial_colour,
+        )
+    elif fmt == TournamentFormat.SCHACKFYRAN:
+        if not tournament.paired_rounds:
+            schackfyran.assign_tables(  # the table draw, once, before round 1
+                active,
+                boards_per_table=tournament.boards_per_table or len(active),
+                rounds=tournament.rounds,
+                rng=rng,
+            )
+        else:
+            for p in active:  # late entries not seated yet (normally seated when added)
+                if p.table is None:
+                    schackfyran.place_late_player(
+                        p, everyone, boards_per_table=tournament.boards_per_table
+                    )
+        pairings = schackfyran.pair_round(active, number, history)
+    else:
+        raise PairingError(f"Pairing for {fmt.label.lower()} tournaments isn't available yet.")
+
+    rnd = Round(
+        number=number,
+        paired_with_missing_results=bool(missing),
+        games=[
+            Game(
+                position=i,
+                table=p.table,
+                board=p.board,
+                white_id=p.white.id,
+                black_id=p.black.id if p.black else None,
+            )
+            for i, p in enumerate(pairings)
+        ],
+    )
+    tournament.paired_rounds.append(rnd)
+    if tournament.status == TournamentStatus.UPCOMING:
+        tournament.status = TournamentStatus.ONGOING
+    db.commit()
+    return rnd
+
+
+def save_results(db: Session, rnd: Round, results: dict[int, str]) -> int:
+    """Set results for games in a round ({game id: "1-0" / "1/2-1/2" / "0-1" / ""}).
+
+    An empty value clears the result. Nothing is saved if any value is invalid.
+    Returns the number of games changed.
+    """
+    new_values: dict[int, str | None] = {}
+    for game in rnd.games:
+        if game.is_bye or game.id not in results:
+            continue
+        raw = results[game.id].strip()
+        if raw and raw not in RESULT_INPUTS:
+            raise ValueError(
+                f"Invalid result for {game.white.name} – {game.black.name}. "
+                "Use 1-0, ½-½ or 0-1. Nothing was saved."
+            )
+        new_values[game.id] = RESULT_INPUTS[raw] if raw else None
+
+    changed = 0
+    for game in rnd.games:
+        if game.id in new_values and game.result != new_values[game.id]:
+            game.result = new_values[game.id]
+            changed += 1
+    db.commit()
+    return changed

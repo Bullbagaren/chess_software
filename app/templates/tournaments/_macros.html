@@ -1,0 +1,26 @@
+{% macro status_badge(t) %}
+<span class="status-badge status-{{ t.status }}"><span class="status-dot" aria-hidden="true"></span>{{ t.status_label }}</span>
+{% endmacro %}
+
+{% macro meta(t) %}
+<ul class="t-meta">
+  <li>{{ t.format_label }}</li>
+  {% if t.time_control %}<li>{{ t.time_control }}</li>{% endif %}
+  <li>{{ t.players | length }} players</li>
+  {% if t.team_count %}<li>{{ t.team_count }} teams</li>{% endif %}
+  {% if t.rounds %}<li>{{ t.rounds }} rounds</li>{% endif %}
+  {% if t.boards_per_table %}<li>{{ t.boards_per_table }} boards per table</li>{% endif %}
+</ul>
+{% endmacro %}
+
+{% macro dates(t) -%}
+{{ t.start_date | date }}{% if t.end_date and t.end_date != t.start_date %} – {{ t.end_date | date }}{% endif %}
+{%- endmacro %}
+
+{% macro modify_button(t, size="btn-sm", style="btn-primary") %}
+{# Ongoing tournaments only, and only for the organizer / arbiters / admins.
+   Import this file "with context" so current_user is available. #}
+{% if t.can_modify and can_arbitrate(current_user, t) %}
+<a class="btn {{ style }} {{ size }}" href="/tournaments/{{ t.id }}/edit">Modify</a>
+{% endif %}
+{% endmacro %}

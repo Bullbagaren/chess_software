@@ -1,0 +1,268 @@
+"""Tournament creation and queries."""
+
+import math
+import re
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.models import (
+    Game,
+    Round,
+    Tournament,
+    TournamentFormat,
+    TournamentPlayer,
+    TournamentStatus,
+    User,
+)
+from app.services.pairing import round_robin, schackfyran
+
+MIN_PLAYERS = 2
+MAX_PLAYERS = 1000
+MAX_ROUNDS = 30
+MAX_BOARDS_PER_TABLE = 200
+TABLE_LABEL_RE = re.compile(r"^[A-Za-z0-9]{1,10}$")
+
+
+def check_seat(fmt: TournamentFormat | None, table: str | None, board: int | None) -> str | None:
+    """Validate a seat assignment for this format. Returns an error message or None."""
+    if table is None and board is None:
+        return None
+    if table is None:
+        return "a board needs a table."
+    if fmt and fmt.tables_hold_multiple_boards:
+        if not TABLE_LABEL_RE.match(table):
+            return "table must be letters or digits (e.g. A, B, 12), at most 10 characters."
+        if board is not None and board < 1:
+            return "board number must be 1 or higher."
+        return None
+    if not table.isdigit() or int(table) < 1:
+        return "table must be a number, 1 or higher."
+    if board is not None:
+        return "boards within a table are only used in Schackfyran (here one table is one board)."
+    return None
+
+
+class TournamentError(Exception):
+    """Validation failed. `errors` maps form field name -> message."""
+
+    def __init__(self, errors: dict[str, str]):
+        super().__init__("; ".join(f"{k}: {v}" for k, v in errors.items()))
+        self.errors = errors
+
+
+@dataclass
+class PlayerEntry:
+    name: str
+    rating: str = ""
+    team: str = ""
+    # Seat assignment (None = not assigned). See TournamentPlayer.table / .board:
+    #   normal tournaments: table is a number, board unused
+    #   Schackfyran: table is letters or digits ("A", "12"), board = board number at that table
+    table: str | None = None
+    board: int | None = None
+
+
+def default_rounds(fmt: TournamentFormat, player_count: int) -> int | None:
+    """Number of rounds a format needs for this many players (None = not known)."""
+    if player_count < 2:
+        return 0
+    if fmt == TournamentFormat.SCHACKFYRAN:
+        return schackfyran.number_of_rounds(player_count)
+    if fmt == TournamentFormat.ROUND_ROBIN:
+        return round_robin.number_of_rounds(player_count)
+    if fmt == TournamentFormat.KNOCKOUT:
+        return math.ceil(math.log2(player_count))
+    # Swiss: enough rounds to find a clear winner, a common rule of thumb
+    return min(math.ceil(math.log2(player_count)) + 2, player_count - 1)
+
+
+def _parse_date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def create_tournament(
+    db: Session,
+    *,
+    created_by: User,
+    name: str,
+    format: str,
+    start_date: str,
+    end_date: str = "",
+    time_control: str = "",
+    location: str = "",
+    rounds: str = "",
+    boards_per_table: str = "",
+    players: list[PlayerEntry],
+) -> Tournament:
+    errors: dict[str, str] = {}
+    name = name.strip()
+    time_control = time_control.strip()
+    location = location.strip()
+
+    if not 3 <= len(name) <= 100:
+        errors["name"] = "Give the tournament a name (3–100 characters)."
+
+    try:
+        fmt = TournamentFormat(format)
+    except ValueError:
+        fmt = None
+        errors["format"] = "Choose a format."
+
+    start = _parse_date(start_date)
+    end = _parse_date(end_date)
+    if start is None:
+        errors["start_date"] = "Choose a start date."
+    if end_date and end is None:
+        errors["end_date"] = "Invalid date."
+    elif start and end and end < start:
+        errors["end_date"] = "The end date can't be before the start date."
+
+    if len(time_control) > 30:
+        errors["time_control"] = "Keep it short, e.g. 90+30 or 15+10."
+    if len(location) > 100:
+        errors["location"] = "At most 100 characters."
+
+    # Players: skip empty rows, validate the rest. Collect several problems at once —
+    # with hundreds of participants, fixing them one per submit would be painful.
+    team_event = bool(fmt and fmt.is_team_event)
+    # (name, team, rating, entry order, table, board)
+    cleaned: list[tuple[str, str | None, int | None, int, str | None, int | None]] = []
+    problems: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for i, p in enumerate(players):
+        row = i + 1
+        pname, pteam, prating = p.name.strip(), p.team.strip(), p.rating.strip()
+        if not (pname or pteam or prating):
+            continue
+        if not pname:
+            problems.append(f"Row {row}: missing name.")
+            continue
+        if len(pname) > 100 or len(pteam) > 100:
+            problems.append(f"Row {row}: name and team can be at most 100 characters.")
+            continue
+        if team_event and not pteam:
+            problems.append(f"Row {row} ({pname}): every player needs a team.")
+            continue
+        # Same name is fine in different teams (two "Erik Andersson" in different classes)
+        key = (pname.lower(), pteam.lower())
+        if key in seen:
+            problems.append(f"Row {row}: {pname}{f' ({pteam})' if pteam else ''} is listed twice.")
+            continue
+        rating = None
+        if prating:
+            if not prating.isdigit() or not 0 < int(prating) < 4000:
+                problems.append(f"Row {row} ({pname}): rating must be a number between 1 and 3999.")
+                continue
+            rating = int(prating)
+        table = (p.table or "").strip().upper() or None  # "a" and "A" are the same table
+        if seat_error := check_seat(fmt, table, p.board):
+            problems.append(f"Row {row} ({pname}): {seat_error}")
+            continue
+        seen.add(key)
+        cleaned.append((pname, pteam or None, rating, i, table, p.board))
+
+    if problems:
+        shown = problems[:5]
+        more = len(problems) - len(shown)
+        errors["players"] = " ".join(shown) + (f" …and {more} more." if more else "")
+    else:
+        if len(cleaned) < MIN_PLAYERS:
+            errors["players"] = f"Add at least {MIN_PLAYERS} players."
+        elif len(cleaned) > MAX_PLAYERS:
+            errors["players"] = f"At most {MAX_PLAYERS} players."
+
+    # Rounds are only chosen by hand for Swiss/Schackfyran; other formats follow from the
+    # player count
+    round_count: int | None = None
+    if fmt and fmt.rounds_chosen_by_organizer and rounds.strip():
+        if not rounds.strip().isdigit() or not 1 <= int(rounds) <= MAX_ROUNDS:
+            errors["rounds"] = f"Between 1 and {MAX_ROUNDS} rounds."
+        else:
+            round_count = int(rounds)
+    if fmt and round_count is None:
+        round_count = default_rounds(fmt, len(cleaned))
+
+    # Boards per table: required where a table holds several boards (Schackfyran)
+    boards: int | None = None
+    if fmt and fmt.tables_hold_multiple_boards:
+        value = boards_per_table.strip()
+        if not value:
+            errors["boards_per_table"] = "How many boards fit at one table?"
+        elif not value.isdigit() or not 1 <= int(value) <= MAX_BOARDS_PER_TABLE:
+            errors["boards_per_table"] = f"Between 1 and {MAX_BOARDS_PER_TABLE} boards."
+        else:
+            boards = int(value)
+
+    if errors:
+        raise TournamentError(errors)
+
+    # Seeding: highest rating first, unrated players after, ties keep entry order
+    cleaned.sort(key=lambda p: (p[2] is None, -(p[2] or 0), p[3]))
+
+    # Link players whose name matches a registered username
+    names = [p[0].lower() for p in cleaned]
+    username = func.lower(User.username)
+    user_ids = dict(db.execute(select(username, User.id).where(username.in_(names))).all())
+
+    tournament = Tournament(
+        name=name,
+        format=fmt,
+        status=TournamentStatus.ONGOING if start <= date.today() else TournamentStatus.UPCOMING,
+        time_control=time_control or None,
+        location=location or None,
+        start_date=start,
+        end_date=end,
+        rounds=round_count,
+        boards_per_table=boards,
+        created_by_id=created_by.id,
+        players=[
+            TournamentPlayer(
+                name=pname,
+                team=pteam,
+                rating=rating,
+                seed=seed,
+                table=table,
+                board=board,
+                user_id=user_ids.get(pname.lower()),
+            )
+            for seed, (pname, pteam, rating, _, table, board) in enumerate(cleaned, start=1)
+        ],
+    )
+    db.add(tournament)
+    db.commit()
+    db.refresh(tournament)
+    return tournament
+
+
+def list_tournaments(db: Session) -> dict[str, list[Tournament]]:
+    """All tournaments grouped by status, most relevant first within each group."""
+    rows = db.scalars(
+        select(Tournament)
+        .options(selectinload(Tournament.players))
+        .order_by(Tournament.start_date.desc(), Tournament.id.desc())  # newest first
+    ).all()
+    groups: dict[str, list[Tournament]] = {s.value: [] for s in TournamentStatus}
+    for t in rows:
+        groups.setdefault(t.status, []).append(t)
+    groups[TournamentStatus.UPCOMING].sort(key=lambda t: t.start_date)  # soonest first
+    return groups
+
+
+def get_tournament(db: Session, tournament_id: int) -> Tournament | None:
+    """A tournament with its players, rounds and games loaded (a few queries, not hundreds)."""
+    games = selectinload(Tournament.paired_rounds).selectinload(Round.games)
+    return db.scalar(
+        select(Tournament)
+        .options(
+            selectinload(Tournament.players),
+            games.selectinload(Game.white),
+            games.selectinload(Game.black),
+        )
+        .where(Tournament.id == tournament_id)
+    )

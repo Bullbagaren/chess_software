@@ -1,0 +1,128 @@
+"""Scoreboard: player and team standings."""
+
+import re
+
+from app.database import SessionLocal
+from app.models import Tournament
+from app.services import standings
+from tests.api.test_rounds import client_for, games, make_tournament, make_user, pair
+
+
+def results(client, tid, number, values):
+    """values: results in board order, e.g. ["1-0", "1/2-1/2"]."""
+    gs = [g for g in games(tid, number) if not g.is_bye]
+    data = {f"result_{g.id}": v for g, v in zip(gs, values, strict=True)}
+    client.post(f"/tournaments/{tid}/rounds/{number}/results", data=data)
+    return gs
+
+
+def compute(tid):
+    from app.services.tournaments import get_tournament
+
+    with SessionLocal() as db:
+        return standings.compute(get_tournament(db, tid))
+
+
+def test_format_points():
+    shown = [standings.format_points(v) for v in (0, 0.5, 1, 2.5, 10.0)]
+    assert shown == ["0", "½", "1", "2½", "10"]
+
+
+def test_players_list_before_round_one_scoreboard_after():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    page = client.get(f"/tournaments/{tid}").text
+    assert ">Players <" in page and ">Seed<" in page and "Points" not in page
+
+    pair(client, tid, 1)
+    page = client.get(f"/tournaments/{tid}").text
+    assert ">Standings <" in page and "Points" in page
+    assert "2 games without a result not counted yet" in page
+
+
+def test_round_robin_points_ranks_and_sonneborn_berger():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    for n, values in ((1, ["1-0", "1/2-1/2"]), (2, ["0-1", "1-0"]), (3, ["1-0", "0-1"])):
+        pair(client, tid, n)
+        results(client, tid, n, values)
+
+    s = compute(tid)
+    assert s.pending == 0 and s.tiebreak_label == "SB"
+    assert sum(r.points for r in s.rows) == 6  # 6 games, 1 point each
+    assert [r.points for r in s.rows] == sorted((r.points for r in s.rows), reverse=True)
+    assert s.rows[0].rank == 1
+
+    # Recompute Sonneborn-Berger independently from the stored games
+    points = {r.player.id: r.points for r in s.rows}
+    expected_sb = dict.fromkeys(points, 0.0)
+    for n in (1, 2, 3):
+        for g in games(tid, n):
+            if g.result == "1-0":
+                expected_sb[g.white_id] += points[g.black_id]
+            elif g.result == "0-1":
+                expected_sb[g.black_id] += points[g.white_id]
+            elif g.result == "½-½":
+                expected_sb[g.white_id] += points[g.black_id] / 2
+                expected_sb[g.black_id] += points[g.white_id] / 2
+    for r in s.rows:
+        assert r.played == 3
+        assert r.tiebreak == expected_sb[r.player.id]
+
+    page = client.get(f"/tournaments/{tid}").text
+    assert 'class="is-leader"' in page
+    assert "After round 3" in page
+
+
+def test_shared_ranks_for_equal_scores():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    results(client, tid, 1, ["1/2-1/2", "1/2-1/2"])  # everyone ½, SB equal
+    assert [r.rank for r in compute(tid).rows] == [1, 1, 1, 1]
+
+
+def test_pending_games_give_no_points():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    gs = results(client, tid, 1, ["1-0", ""])
+    s = compute(tid)
+    assert s.pending == 1
+    by_id = {r.player.id: r for r in s.rows}
+    assert by_id[gs[0].white_id].points == 1 and by_id[gs[0].black_id].points == 0
+    assert by_id[gs[1].white_id].pending == 1 and by_id[gs[1].white_id].points == 0
+
+
+def test_schackfyran_uses_monrad_points_and_team_standings():
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 10, rounds="3", boards_per_table="5")
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    results(client, tid, 1, ["1-0", "0-1", "1/2-1/2", "1-0", "1-0"])
+
+    s = compute(tid)
+    assert s.tiebreak_label is None
+    assert sorted(r.points for r in s.rows) == [1, 1, 1, 1, 2, 2, 3, 3, 3, 3]  # 3 / 2 / 1
+    assert sum(t.points for t in s.teams) == sum(r.points for r in s.rows)
+    assert len(s.teams) == 5
+
+    page = client.get(f"/tournaments/{tid}").text
+    assert "Team standings" in page
+    assert re.search(r'class="num points">3<', page)
+
+
+def test_byes_score_by_format():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 5)  # odd: someone gets a bye
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    s = compute(tid)
+    bye_rows = [r for r in s.rows if r.byes]
+    assert len(bye_rows) == 1 and bye_rows[0].points == 1
+    with SessionLocal() as db:
+        assert db.get(Tournament, tid).format == "round_robin"

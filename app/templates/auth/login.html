@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}Log in · Chess Software{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <section class="card auth-card auth-card-narrow">
+    <div class="auth-head">
+      <h1>Log in</h1>
+      <p class="subtle">Welcome back. Log in to see your games, rating and tournaments.</p>
+    </div>
+
+    {% if error %}
+    <div class="form-alert" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/login" class="form">
+      <input type="hidden" name="next" value="{{ next }}">
+
+      <div class="field">
+        <label for="login">Username or email</label>
+        <input id="login" name="login" type="text" value="{{ login_value }}"
+               autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+
+      <button class="btn btn-primary btn-block" type="submit">Log in</button>
+    </form>
+
+    <p class="auth-foot subtle">No account yet? <a class="link" href="/register">Create one</a></p>
+  </section>
+</div>
+{% endblock %}

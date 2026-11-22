@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% import "tournaments/_macros.html" as tm with context %}
+
+{% block title %}Modify {{ t.name }} · Chess Software{% endblock %}
+
+{% set show_team = t.is_team_event or t.team_count %}
+{% set show_table = t.players | selectattr("table") | list %}
+{% set submitted = submitted or {} %}
+{% set active_count = t.active_players | length %}
+{% set withdrawn_count = t.players | length - active_count %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/tournaments">Tournaments</a> / <a href="/tournaments/{{ t.id }}">{{ t.name }}</a> / Modify
+</nav>
+
+<section class="page-head">
+  <div>
+    <h1>Modify {{ t.name }}</h1>
+    <p class="subtle">
+      {{ t.format_label }} · after round {{ t.paired_rounds | length }} ·
+      {{ active_count }} active player{{ "s" if active_count != 1 }}{% if withdrawn_count %}, {{ withdrawn_count }} withdrawn{% endif %}.
+      Changes apply from round {{ t.next_round_number }}.
+    </p>
+  </div>
+  <a class="btn btn-ghost" href="/tournaments/{{ t.id }}">Back to tournament</a>
+</section>
+
+{# ---------- Players: edit names / teams / ratings, withdraw / reinstate ---------- #}
+<section class="card table-card" id="players" aria-labelledby="players-title">
+  <div class="card-head padded">
+    <h2 id="players-title">Players <span class="count">{{ t.players | length }}</span></h2>
+    <span class="subtle small">Edit names{{ ", teams" if show_team }} and ratings, then press Save. Withdrawn players keep their games and points but aren't paired again.</span>
+  </div>
+
+  {% if errors.players %}
+  <p class="field-error padded-x players-error" role="alert">{{ errors.players }}</p>
+  {% endif %}
+
+  <form method="post" action="/tournaments/{{ t.id }}/players" id="players-form">
+    <div class="table-scroll">
+      <table class="table edit-table">
+        <thead>
+          <tr>
+            <th scope="col" class="num col-narrow">Seed</th>
+            <th scope="col">Name</th>
+            {% if show_team %}<th scope="col">Team</th>{% endif %}
+            <th scope="col" class="col-rating hide-sm">Rating</th>
+            {% if show_table %}<th scope="col" class="num col-narrow hide-sm">Table</th>{% endif %}
+            <th scope="col" class="hide-sm">Status</th>
+            <th scope="col" class="col-action"><span class="visually-hidden">Action</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in t.players %}
+          <tr class="{{ 'is-withdrawn' if not p.is_active }}">
+            <td class="num">{{ p.seed }}</td>
+            <td>
+              <input class="cell-input" name="name_{{ p.id }}" maxlength="100" required
+                     value="{{ submitted.get('name_' ~ p.id, p.name) }}" aria-label="Name of player {{ p.seed }}">
+            </td>
+            {% if show_team %}
+            <td>
+              <input class="cell-input" name="team_{{ p.id }}" maxlength="100" {% if t.is_team_event %}required{% endif %}
+                     value="{{ submitted.get('team_' ~ p.id, p.team or '') }}" aria-label="Team of player {{ p.seed }}">
+            </td>
+            {% endif %}
+            <td class="hide-sm">
+              <input class="cell-input cell-short" name="rating_{{ p.id }}" type="number" min="1" max="3999"
+                     value="{{ submitted.get('rating_' ~ p.id, p.rating or '') }}" placeholder="—" aria-label="Rating of player {{ p.seed }}">
+            </td>
+            {% if show_table %}<td class="num hide-sm">{{ p.table or "—" }}</td>{% endif %}
+            <td class="nowrap hide-sm">
+              {% if p.is_active %}
+                <span class="status-badge status-ongoing"><span class="status-dot" aria-hidden="true"></span>Playing</span>
+              {% else %}
+                <span class="status-badge status-finished"><span class="status-dot" aria-hidden="true"></span>
+                  Withdrawn {{ "before round 1" if p.withdrawn_after_round == 0 else "after round " ~ p.withdrawn_after_round }}</span>
+              {% endif %}
+            </td>
+            <td class="col-action">
+              <button type="submit" form="status-{{ p.id }}" class="btn btn-sm {{ 'btn-ghost' if p.is_active else 'btn-primary' }}">
+                {{ "Withdraw" if p.is_active else "Reinstate" }}
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-actions padded">
+      <a class="btn btn-ghost" href="/tournaments/{{ t.id }}/edit">Discard changes</a>
+      <button class="btn btn-primary" type="submit">Save changes</button>
+    </div>
+  </form>
+
+  {# One small form per player for withdraw / reinstate (forms can't be nested) #}
+  {% for p in t.players %}
+  <form id="status-{{ p.id }}" method="post"
+        action="/tournaments/{{ t.id }}/players/{{ p.id }}/{{ 'withdraw' if p.is_active else 'reinstate' }}"></form>
+  {% endfor %}
+</section>
+
+{# ---------- Late entry ---------- #}
+<section class="card" id="add" aria-labelledby="add-title">
+  <div class="card-head">
+    <h2 id="add-title">Add a player</h2>
+  </div>
+  {% if t.can_add_players %}
+    <p class="subtle small add-hint">
+      {% if t.paired_rounds | length == 0 %}
+        The player joins before round 1.
+      {% elif t.format == "schackfyran" %}
+        The player is seated at the best-fitting table (one with an odd number of players and free boards first,
+        then the fewest teammates) and joins from round {{ t.next_round_number }} with 0 points.
+      {% else %}
+        The player gets the next pairing number and joins from round {{ t.next_round_number }} with 0 points for the rounds they missed.
+      {% endif %}
+    </p>
+    {% if errors.add %}<p class="field-error" role="alert">{{ errors.add }}</p>{% endif %}
+    <form method="post" action="/tournaments/{{ t.id }}/players/add" class="add-player-form">
+      <div class="field">
+        <label for="add-name">Name</label>
+        <input id="add-name" name="name" maxlength="100" required value="{{ add_values.name or '' }}">
+      </div>
+      {% if show_team or t.is_team_event %}
+      <div class="field">
+        <label for="add-team">Team{% if not t.is_team_event %} <span class="optional">optional</span>{% endif %}</label>
+        <input id="add-team" name="team" maxlength="100" {% if t.is_team_event %}required{% endif %}
+               value="{{ add_values.team or '' }}" list="team-names">
+        <datalist id="team-names">
+          {% for team in t.players | map(attribute="team") | select | unique | sort %}<option value="{{ team }}">{% endfor %}
+        </datalist>
+      </div>
+      {% endif %}
+      <div class="field field-rating">
+        <label for="add-rating">Rating <span class="optional">optional</span></label>
+        <input id="add-rating" name="rating" type="number" min="1" max="3999" value="{{ add_values.rating or '' }}">
+      </div>
+      <button class="btn btn-primary" type="submit">Add player</button>
+    </form>
+  {% else %}
+    <p class="subtle">Players can't be added to a {{ t.format_label | lower }} once round 1 has been paired — the schedule is fixed.</p>
+  {% endif %}
+</section>
+{% endblock %}

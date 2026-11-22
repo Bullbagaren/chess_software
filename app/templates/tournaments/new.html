@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}New tournament · Chess Software{% endblock %}
+
+{% macro field_error(name) %}
+{% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>{% endif %}
+{% endmacro %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/tournaments">Tournaments</a> / New</nav>
+
+<section class="page-head">
+  <div>
+    <h1>Create tournament</h1>
+    <p class="subtle">Set up the event and add the players. Seeding is done by rating.</p>
+  </div>
+</section>
+
+{% if errors %}
+<div class="form-alert" role="alert">Please fix the highlighted fields.</div>
+{% endif %}
+
+<form method="post" action="/tournaments/new" class="t-form" id="tournament-form" novalidate>
+  <section class="card form">
+    <h2>Details</h2>
+
+    <div class="field{% if errors.name %} has-error{% endif %}">
+      <label for="name">Name</label>
+      <input id="name" name="name" type="text" value="{{ values.name or '' }}" maxlength="100"
+             placeholder="e.g. Club Championship 2026" required>
+      {{ field_error("name") }}
+    </div>
+
+    <fieldset class="field{% if errors.format %} has-error{% endif %}">
+      <legend class="label">Format</legend>
+      <div class="format-options">
+        {% set descriptions = {
+          "round_robin": "Everyone plays everyone.",
+          "swiss": "Players with similar scores meet. Good for many players.",
+          "knockout": "Lose and you're out. Bracket until one winner.",
+          "schackfyran": "Swedish team event. Every player belongs to a team."
+        } %}
+        {% for f in formats %}
+        <label class="format-option">
+          <input type="radio" name="format" value="{{ f.value }}" {% if values.format == f.value %}checked{% endif %}
+                 data-manual-rounds="{{ 'true' if f.rounds_chosen_by_organizer else 'false' }}"
+                 data-team-event="{{ 'true' if f.is_team_event else 'false' }}"
+                 data-multi-board-tables="{{ 'true' if f.tables_hold_multiple_boards else 'false' }}">
+          <span class="format-title">{{ f.label }}</span>
+          <span class="format-desc">{{ descriptions[f.value] }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {{ field_error("format") }}
+    </fieldset>
+
+    <div class="field-row">
+      <div class="field{% if errors.start_date %} has-error{% endif %}">
+        <label for="start_date">Start date</label>
+        <input id="start_date" name="start_date" type="date" value="{{ values.start_date or '' }}" required>
+        {{ field_error("start_date") }}
+      </div>
+      <div class="field{% if errors.end_date %} has-error{% endif %}">
+        <label for="end_date">End date <span class="optional">optional</span></label>
+        <input id="end_date" name="end_date" type="date" value="{{ values.end_date or '' }}">
+        {{ field_error("end_date") }}
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field{% if errors.time_control %} has-error{% endif %}">
+        <label for="time_control">Time control <span class="optional">optional</span></label>
+        <input id="time_control" name="time_control" type="text" value="{{ values.time_control or '' }}"
+               maxlength="30" placeholder="e.g. 90+30, 15+10">
+        {{ field_error("time_control") }}
+      </div>
+      <div class="field{% if errors.location %} has-error{% endif %}">
+        <label for="location">Location <span class="optional">optional</span></label>
+        <input id="location" name="location" type="text" value="{{ values.location or '' }}" maxlength="100">
+        {{ field_error("location") }}
+      </div>
+    </div>
+
+    <div class="field{% if errors.rounds %} has-error{% endif %}" id="rounds-field">
+      <label for="rounds">Number of rounds <span class="optional">optional</span></label>
+      <input id="rounds" name="rounds" type="number" min="1" max="30" value="{{ values.rounds or '' }}"
+             class="input-short" aria-describedby="rounds-hint">
+      {% if errors.rounds %}{{ field_error("rounds") }}{% else %}
+      <p class="field-hint" id="rounds-hint">Leave empty to pick a sensible number from the player count.</p>
+      {% endif %}
+    </div>
+    <p class="field-hint" id="rounds-auto" hidden>Rounds follow from the number of players for this format.</p>
+
+    {% set multi_board_formats = formats | selectattr("tables_hold_multiple_boards") | map(attribute="value") | list %}
+    <div class="field{% if errors.boards_per_table %} has-error{% endif %}" id="boards-field"
+         {% if values.format not in multi_board_formats %}hidden{% endif %}>
+      <label for="boards_per_table">Boards per table</label>
+      <input id="boards_per_table" name="boards_per_table" type="number" min="1" max="200"
+             value="{{ values.boards_per_table or '' }}" class="input-short" aria-describedby="boards-hint">
+      {% if errors.boards_per_table %}{{ field_error("boards_per_table") }}{% else %}
+      <p class="field-hint" id="boards-hint">
+        How many boards physically fit at one table. Each board seats 2 players, so this sets
+        the most players a table can get. <span id="boards-advice"></span>
+      </p>
+      {% endif %}
+    </div>
+  </section>
+
+  {% set team_formats = formats | selectattr("is_team_event") | map(attribute="value") | list %}
+  {% set team_event = values.format in team_formats %}
+  <section class="card">
+    <div class="card-head">
+      <h2>Players <span class="count" id="player-count">0</span>
+        <span class="count" id="team-count" {% if not team_event %}hidden{% endif %}>0 teams</span></h2>
+      <span class="subtle small" id="players-hint">
+        {% if team_event %}Every player needs a team.{% endif %}
+        Rating is optional — unrated players are seeded last.
+      </span>
+    </div>
+
+    {% if errors.players %}
+    <p class="field-error players-error" role="alert">{{ errors.players }}</p>
+    {% endif %}
+
+    <details class="paste-panel" id="paste-panel">
+      <summary class="btn btn-ghost btn-sm">Paste a list of players</summary>
+      <div class="paste-body">
+        <label for="paste-text" class="label">One player per line</label>
+        <textarea id="paste-text" rows="8" spellcheck="false"
+                  placeholder="Anna Berg, 4A Ekskolan, 1450&#10;Erik Lund, 4A Ekskolan&#10;Sara Holm, 4B Ekskolan"></textarea>
+        <p class="field-hint">
+          Name first, then team and/or rating, separated by commas, semicolons or tabs
+          (you can paste straight from Excel). A number is read as the rating, anything else as the team.
+        </p>
+        <div class="paste-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="paste-add">Add to list</button>
+          <span class="subtle small" id="paste-result" role="status"></span>
+        </div>
+      </div>
+    </details>
+
+    <div class="player-list{% if team_event %} with-team{% endif %}" id="player-list">
+      <div class="player-row player-head" aria-hidden="true">
+        <span>#</span><span>Name</span><span class="team-col">Team</span><span>Rating</span><span></span>
+      </div>
+      {% for p in players %}
+      <div class="player-row">
+        <span class="player-num">{{ loop.index }}</span>
+        <input name="player_name" type="text" value="{{ p.name }}" maxlength="100" aria-label="Player {{ loop.index }} name" placeholder="Player name">
+        <input name="player_team" type="text" value="{{ p.team }}" maxlength="100" class="team-col" aria-label="Player {{ loop.index }} team" placeholder="Team">
+        <input name="player_rating" type="number" min="1" max="3999" value="{{ p.rating }}" aria-label="Player {{ loop.index }} rating" placeholder="—">
+        <button type="button" class="icon-btn remove-player" aria-label="Remove player {{ loop.index }}" title="Remove">×</button>
+      </div>
+      {% endfor %}
+    </div>
+
+    <button type="button" class="btn btn-ghost btn-sm add-player" id="add-player">
+      <span aria-hidden="true">+</span> Add player
+    </button>
+  </section>
+
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="/tournaments">Cancel</a>
+    <button class="btn btn-primary" type="submit">Create tournament</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/tournament-form.js') }}" defer></script>
+{% endblock %}

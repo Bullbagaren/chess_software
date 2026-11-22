@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "tournaments/_macros.html" as tm with context %}
+
+{% block title %}Tournaments · Chess Software{% endblock %}
+
+{% macro tournament_card(t) %}
+<article class="t-card">
+  <div class="t-card-top">
+    {{ tm.status_badge(t) }}
+    <span class="t-date">{{ tm.dates(t) }}</span>
+  </div>
+  <h3><a href="/tournaments/{{ t.id }}">{{ t.name }}</a></h3>
+  {{ tm.meta(t) }}
+  {% if t.location %}<p class="t-location subtle">{{ t.location }}</p>{% endif %}
+  <div class="t-actions">
+    <a class="btn btn-ghost btn-sm" href="/tournaments/{{ t.id }}">View</a>
+    {{ tm.modify_button(t) }}
+  </div>
+</article>
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>Tournaments</h1>
+    <p class="subtle">Create round robin, Swiss or knockout tournaments and follow them round by round.</p>
+  </div>
+  <a class="btn btn-primary" href="/tournaments/new">
+    <span aria-hidden="true">+</span> Create tournament
+  </a>
+</section>
+
+{% set ongoing = groups["ongoing"] %}
+{% set upcoming = groups["upcoming"] %}
+{% set finished = groups["finished"] %}
+
+{% if not (ongoing or upcoming or finished) %}
+<section class="card">
+  <div class="empty-state">
+    <p class="empty-title">No tournaments yet</p>
+    <p class="subtle">Create your first tournament and add the players.</p>
+    <a class="btn btn-primary btn-sm" href="/tournaments/new">Create tournament</a>
+  </div>
+</section>
+{% endif %}
+
+{% if ongoing %}
+<section aria-labelledby="ongoing-title" class="t-section">
+  <h2 id="ongoing-title">Ongoing <span class="count">{{ ongoing | length }}</span></h2>
+  <div class="t-grid">
+    {% for t in ongoing %}{{ tournament_card(t) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if upcoming %}
+<section aria-labelledby="upcoming-title" class="t-section">
+  <h2 id="upcoming-title">Upcoming <span class="count">{{ upcoming | length }}</span></h2>
+  <div class="t-grid">
+    {% for t in upcoming %}{{ tournament_card(t) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if finished %}
+<section aria-labelledby="previous-title" class="t-section">
+  <h2 id="previous-title">Previous tournaments <span class="count">{{ finished | length }}</span></h2>
+  <div class="card table-card">
+    <div class="table-scroll">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Tournament</th>
+            <th scope="col">Dates</th>
+            <th scope="col">Format</th>
+            <th scope="col" class="num">Players</th>
+            <th scope="col">Location</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in finished %}
+          <tr>
+            <td><a class="row-link" href="/tournaments/{{ t.id }}">{{ t.name }}</a></td>
+            <td class="nowrap">{{ tm.dates(t) }}</td>
+            <td>{{ t.format_label }}{% if t.time_control %} · {{ t.time_control }}{% endif %}</td>
+            <td class="num">{{ t.players | length }}</td>
+            <td class="subtle">{{ t.location or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

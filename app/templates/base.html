@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Chess Software{% endblock %}</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/main.css') }}">
+  <link rel="stylesheet" href="{{ static_url('css/main.css') }}">
   <script>
     // Apply saved theme before first paint (no flash)
     try {
@@ -53,10 +53,16 @@
   </header>
 
   <main class="container">
+    {% if flash %}
+    <div class="flash flash-{{ flash.kind }}" role="{{ 'alert' if flash.kind == 'error' else 'status' }}">
+      <span class="flash-icon" aria-hidden="true">{{ "!" if flash.kind == "error" else "✓" }}</span>
+      <span>{{ flash.text }}</span>
+    </div>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 
-  <script src="{{ url_for('static', path='js/theme.js') }}" defer></script>
+  <script src="{{ static_url('js/theme.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

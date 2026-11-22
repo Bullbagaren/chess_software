@@ -600,7 +600,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .format-desc { font-size: 0.82rem; color: var(--ink-2); }
 
 .player-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-.player-row { display: grid; grid-template-columns: 28px 1fr 110px 36px; gap: 8px; align-items: center; }
+.player-row { display: grid; grid-template-columns: 28px 1fr 1fr 110px 36px; gap: 8px; align-items: center; }
 .player-head { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
 .player-num { color: var(--ink-muted); font-variant-numeric: tabular-nums; text-align: right; font-size: 0.9rem; }
 .player-row input {
@@ -629,9 +629,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .icon-btn:hover { background: var(--surface-sunken); color: var(--ink); }
 .players-error { margin-bottom: 12px; }
 
-/* Team column: only shown for team events (Schackfyran) */
-.player-list:not(.with-team) .team-col { display: none; }
-.player-list.with-team .player-row { grid-template-columns: 28px 1fr 1fr 110px 36px; }
+/* The team column is "Team" in Schackfyran (required) and "Club" otherwise (optional) */
 
 .paste-panel { margin-bottom: 16px; }
 .paste-panel > summary { list-style: none; }
@@ -754,6 +752,30 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .cell-input.cell-short { min-width: 70px; max-width: 100px; }
 .cell-input:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
 .cell-input:invalid { border-color: var(--error); }
+.cell-text { display: inline-block; padding: 7px 0; }
+
+/* Schackfyran hall layout editor */
+.layout-fieldset { border: 0; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); }
+.layout-fieldset > .field-hint { margin-bottom: 10px; }
+.layout-editor { display: flex; flex-direction: column; gap: 10px; }
+.layout-generate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px var(--btn-gap); font-size: 0.9rem; }
+.layout-generate .layout-count { width: 80px; min-width: 0; }
+.layout-rows { display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.layout-row { display: grid; grid-template-columns: 1fr 100px 36px; gap: 8px; align-items: center; }
+.layout-head { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
+.layout-row .cell-input { min-width: 0; }
+.layout-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px var(--btn-gap); }
+.layout-summary.is-short { color: var(--error); font-weight: 600; }
+.tables-default { padding-bottom: 8px; }
+.tables-table .table-label {
+  font-weight: 700;
+  font-size: 1rem;
+  text-align: left;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.tables-table .col-boards { width: 160px; }
 tr.is-withdrawn td { color: var(--ink-muted); }
 tr.is-withdrawn .cell-input { color: var(--ink-2); background: var(--surface-sunken); }
 .withdrawn-badge { color: var(--ink-muted); }
@@ -826,8 +848,7 @@ tr.is-withdrawn .cell-input { color: var(--ink-2); background: var(--surface-sun
   .topbar-inner { padding: 0 16px; gap: 12px; }
   .brand span:last-child { display: none; }
   .user-name, .user-chip .role-badge { display: none; }
-  .player-row { grid-template-columns: 24px 1fr 76px 32px; }
-  .player-list.with-team .player-row { grid-template-columns: 24px 1fr 1fr 64px 32px; }
+  .player-row { grid-template-columns: 24px 1fr 1fr 64px 32px; }
   .games-table .small { display: none; } /* team names: shown in the standings instead */
   .hide-sm { display: none; } /* secondary scoreboard columns, so Points stays on screen */
   .edit-table td, .edit-table th { padding-left: 6px; padding-right: 6px; }

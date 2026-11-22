@@ -1,0 +1,48 @@
+{#
+  Schackfyran hall layout editor: one row per real table (name + boards).
+  Used on the create form and on the Modify page until the tables are drawn (round 1).
+
+  rows:               [(label, boards), ...] to show
+  default_input_id:   id of the "boards per table" input used when creating tables
+  players:            number of players (fixed), or None to read it live from #player-count
+#}
+{% macro layout_editor(rows, default_input_id, players=None) %}
+<div class="layout-editor" data-table-layout data-default-input="{{ default_input_id }}"
+     {% if players is not none %}data-players="{{ players }}"{% else %}data-players-from="player-count"{% endif %}>
+  <div class="layout-generate">
+    <label for="layout-count-{{ default_input_id }}">Quick start: create</label>
+    <input id="layout-count-{{ default_input_id }}" type="number" min="1" max="200" class="cell-input layout-count"
+           data-generate-count placeholder="e.g. 8">
+    <span>tables with the default number of boards</span>
+    <button type="button" class="btn btn-ghost btn-sm" data-generate>Create tables</button>
+  </div>
+
+  <div class="layout-rows" data-rows>
+    <div class="layout-row layout-head" aria-hidden="true"><span>Table</span><span>Boards</span><span></span></div>
+    {% for label, boards in rows %}
+    <div class="layout-row" data-row>
+      <input name="table_label" class="cell-input" maxlength="10" value="{{ label }}" aria-label="Table name" spellcheck="false">
+      <input name="table_boards" type="number" min="1" max="200" class="cell-input" value="{{ boards }}" aria-label="Boards at table {{ label }}">
+      <button type="button" class="icon-btn" data-remove aria-label="Remove table {{ label }}" title="Remove table">×</button>
+    </div>
+    {% endfor %}
+  </div>
+
+  <template data-row-template>
+    <div class="layout-row" data-row>
+      <input name="table_label" class="cell-input" maxlength="10" aria-label="Table name" spellcheck="false">
+      <input name="table_boards" type="number" min="1" max="200" class="cell-input" aria-label="Boards">
+      <button type="button" class="icon-btn" data-remove aria-label="Remove table" title="Remove table">×</button>
+    </div>
+  </template>
+
+  <div class="layout-footer">
+    <button type="button" class="btn btn-ghost btn-sm" data-add><span aria-hidden="true">+</span> Add table</button>
+    <span class="subtle small layout-summary" data-summary role="status"></span>
+  </div>
+  <p class="field-hint">
+    Name tables with letters or digits (A, B … or 1, 2 …). Leave the list empty to let the draw make equal
+    tables from the default. The draw uses the tables in order and only as many as needed.
+  </p>
+</div>
+{% endmacro %}

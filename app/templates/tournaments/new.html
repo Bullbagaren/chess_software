@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "tournaments/_table_layout.html" as tl %}
 
 {% block title %}New tournament · Chess Software{% endblock %}
 
@@ -45,6 +46,7 @@
           <input type="radio" name="format" value="{{ f.value }}" {% if values.format == f.value %}checked{% endif %}
                  data-manual-rounds="{{ 'true' if f.rounds_chosen_by_organizer else 'false' }}"
                  data-team-event="{{ 'true' if f.is_team_event else 'false' }}"
+                 data-team-label="{{ f.team_label }}"
                  data-multi-board-tables="{{ 'true' if f.tables_hold_multiple_boards else 'false' }}">
           <span class="format-title">{{ f.label }}</span>
           <span class="format-desc">{{ descriptions[f.value] }}</span>
@@ -94,7 +96,7 @@
     {% set multi_board_formats = formats | selectattr("tables_hold_multiple_boards") | map(attribute="value") | list %}
     <div class="field{% if errors.boards_per_table %} has-error{% endif %}" id="boards-field"
          {% if values.format not in multi_board_formats %}hidden{% endif %}>
-      <label for="boards_per_table">Boards per table</label>
+      <label for="boards_per_table">Boards per table <span class="optional">default</span></label>
       <input id="boards_per_table" name="boards_per_table" type="number" min="1" max="200"
              value="{{ values.boards_per_table or '' }}" class="input-short" aria-describedby="boards-hint">
       {% if errors.boards_per_table %}{{ field_error("boards_per_table") }}{% else %}
@@ -103,17 +105,28 @@
         the most players a table can get. <span id="boards-advice"></span>
       </p>
       {% endif %}
+
+      <fieldset class="layout-fieldset{% if errors.tables %} has-error{% endif %}">
+        <legend class="label">Tables in the hall <span class="optional">optional</span></legend>
+        <p class="field-hint">
+          If your tables differ in size, list them here — e.g. table A has 5 boards, table B has 6.
+          You can also do this on the day, before round 1, on the Modify page.
+        </p>
+        {% if errors.tables %}<p class="field-error" role="alert">{{ errors.tables }}</p>{% endif %}
+        {{ tl.layout_editor(layout or [], "boards_per_table") }}
+      </fieldset>
     </div>
   </section>
 
   {% set team_formats = formats | selectattr("is_team_event") | map(attribute="value") | list %}
   {% set team_event = values.format in team_formats %}
+  {% set team_label = "Team" if team_event else "Club" %}
   <section class="card">
     <div class="card-head">
       <h2>Players <span class="count" id="player-count">0</span>
         <span class="count" id="team-count" {% if not team_event %}hidden{% endif %}>0 teams</span></h2>
       <span class="subtle small" id="players-hint">
-        {% if team_event %}Every player needs a team.{% endif %}
+        {% if team_event %}Every player needs a team.{% else %}Club is optional.{% endif %}
         Rating is optional — unrated players are seeded last.
       </span>
     </div>
@@ -129,8 +142,9 @@
         <textarea id="paste-text" rows="8" spellcheck="false"
                   placeholder="Anna Berg, 4A Ekskolan, 1450&#10;Erik Lund, 4A Ekskolan&#10;Sara Holm, 4B Ekskolan"></textarea>
         <p class="field-hint">
-          Name first, then team and/or rating, separated by commas, semicolons or tabs
-          (you can paste straight from Excel). A number is read as the rating, anything else as the team.
+          Name first, then <span class="team-word">{{ team_label | lower }}</span> and/or rating, separated by
+          commas, semicolons or tabs (you can paste straight from Excel). A number is read as the rating,
+          anything else as the <span class="team-word">{{ team_label | lower }}</span>.
         </p>
         <div class="paste-actions">
           <button type="button" class="btn btn-primary btn-sm" id="paste-add">Add to list</button>
@@ -139,15 +153,15 @@
       </div>
     </details>
 
-    <div class="player-list{% if team_event %} with-team{% endif %}" id="player-list">
+    <div class="player-list" id="player-list">
       <div class="player-row player-head" aria-hidden="true">
-        <span>#</span><span>Name</span><span class="team-col">Team</span><span>Rating</span><span></span>
+        <span>#</span><span>Name</span><span class="team-col" id="team-col-label">{{ team_label }}</span><span>Rating</span><span></span>
       </div>
       {% for p in players %}
       <div class="player-row">
         <span class="player-num">{{ loop.index }}</span>
         <input name="player_name" type="text" value="{{ p.name }}" maxlength="100" aria-label="Player {{ loop.index }} name" placeholder="Player name">
-        <input name="player_team" type="text" value="{{ p.team }}" maxlength="100" class="team-col" aria-label="Player {{ loop.index }} team" placeholder="Team">
+        <input name="player_team" type="text" value="{{ p.team }}" maxlength="100" class="team-col" aria-label="Player {{ loop.index }} {{ team_label | lower }}" placeholder="{{ team_label }}{{ '' if team_event else ' (optional)' }}">
         <input name="player_rating" type="number" min="1" max="3999" value="{{ p.rating }}" aria-label="Player {{ loop.index }} rating" placeholder="—">
         <button type="button" class="icon-btn remove-player" aria-label="Remove player {{ loop.index }}" title="Remove">×</button>
       </div>
@@ -168,4 +182,5 @@
 
 {% block scripts %}
 <script src="{{ static_url('js/tournament-form.js') }}" defer></script>
+<script src="{{ static_url('js/table-layout.js') }}" defer></script>
 {% endblock %}

@@ -259,3 +259,51 @@ def test_full_tournament_invariants(n, team_size, per_table, rounds):
     # it should still stay small.
     assert all(abs(whites[p.id] - blacks[p.id]) <= 3 for p in ps)
     assert elapsed < 5, f"pairing {n} players x {rounds} rounds took {elapsed:.1f}s"
+
+
+# ---------------------------------------------------------------- hall layout (table sizes differ)
+
+def test_layout_uses_tables_in_order_and_only_as_many_as_needed():
+    layout = [("A", 5), ("B", 6), ("C", 5)]
+    # 22 players = 11 boards: A (5) + B (6) are enough, C stays empty
+    assert sf.layout_sizes(22, layout) == [("A", 10), ("B", 12)]
+
+
+def test_layout_spreads_players_in_proportion_to_boards():
+    sizes = dict(sf.layout_sizes(24, [("A", 5), ("B", 6), ("C", 5)]))
+    assert sum(sizes.values()) == 24 and set(sizes) == {"A", "B", "C"}
+    assert all(size % 2 == 0 for size in sizes.values())
+    assert sizes["B"] >= sizes["A"] and sizes["B"] >= sizes["C"]  # the biggest table gets most
+
+
+def test_layout_odd_player_gets_the_bye_where_there_is_room():
+    sizes = dict(sf.layout_sizes(21, [("A", 5), ("B", 6)]))
+    assert sum(sizes.values()) == 21
+    assert sum(size % 2 for size in sizes.values()) == 1  # exactly one table with a bye
+
+
+def test_layout_not_enough_boards():
+    with pytest.raises(PairingError, match="need 12 boards, but the tables have only 11"):
+        sf.layout_sizes(24, [("A", 5), ("B", 6)])
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_layout_never_exceeds_a_tables_boards(seed):
+    rng = random.Random(seed)
+    layout = [(sf.table_label(i), rng.randint(2, 12)) for i in range(rng.randint(1, 12))]
+    capacity = sum(b for _, b in layout)
+    n = rng.randint(2, 2 * capacity)
+    boards = dict(layout)
+    sizes = sf.layout_sizes(n, layout)
+    assert sum(size for _, size in sizes) == n
+    for label, size in sizes:
+        assert size // 2 <= boards[label]  # 2 per board (+1 bye)
+
+
+def test_assign_tables_with_a_layout_uses_its_labels_and_spreads_teams():
+    ps = players(40, team_size=8)  # 5 teams of 8
+    tables = sf.assign_tables(ps, table_layout=[("1", 6), ("2", 8), ("3", 6)], rng=random.Random(5))
+    assert set(tables) == {"1", "2", "3"}
+    assert all(len(t) // 2 <= {"1": 6, "2": 8, "3": 6}[label] for label, t in tables.items())
+    for table_players in tables.values():
+        assert max(Counter(p.team for p in table_players).values()) <= 4

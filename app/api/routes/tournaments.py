@@ -42,6 +42,7 @@ def _render_form(request: Request, status_code: int = 200, **context) -> HTMLRes
             "formats": list(TournamentFormat),
             "values": {"format": TournamentFormat.SWISS.value},
             "players": [service.PlayerEntry("") for _ in range(4)],
+            "layout": [],
             "errors": {},
             **context,
         },
@@ -93,11 +94,17 @@ async def create_tournament(
         service.PlayerEntry(name=n, team=t, rating=r)
         for n, t, r in zip(names, pad(teams), pad(ratings), strict=False)
     ]
+    # Schackfyran hall layout: one label + boards per table row
+    table_labels = [str(v) for v in form.getlist("table_label")]
+    table_boards = [str(v) for v in form.getlist("table_boards")]
 
     try:
         # Database work is synchronous; run it off the event loop
         tournament = await run_in_threadpool(
-            service.create_tournament, db, created_by=user, players=players, **values
+            lambda: service.create_tournament(
+                db, created_by=user, players=players,
+                table_labels=table_labels, table_boards=table_boards, **values,
+            )
         )
     except service.TournamentError as exc:
         return _render_form(
@@ -105,6 +112,7 @@ async def create_tournament(
             status_code=422,
             values=values,
             players=players or [service.PlayerEntry("") for _ in range(4)],
+            layout=list(zip(table_labels, table_boards, strict=False)),
             errors=exc.errors,
         )
 
@@ -276,9 +284,10 @@ async def save_players(
     form = await request.form(max_fields=4 * service.MAX_PLAYERS)
     edits: dict[int, players_service.PlayerEdit] = {}
     for p in tournament.players:
-        if f"name_{p.id}" in form:
+        if f"rating_{p.id}" in form or f"name_{p.id}" in form:
             edits[p.id] = players_service.PlayerEdit(
-                name=str(form.get(f"name_{p.id}", "")),
+                # Names are only sent (and changeable) in Schackfyran
+                name=str(form.get(f"name_{p.id}", p.name)),
                 team=str(form.get(f"team_{p.id}", p.team or "")),
                 rating=str(form.get(f"rating_{p.id}", "")),
             )
@@ -297,6 +306,67 @@ async def save_players(
         )
     _flash(request, "success", f"Saved changes to {changed} player{'s' if changed != 1 else ''}.")
     return RedirectResponse(_edit_url(tournament_id, "#players"), status_code=303)
+
+
+@router.post("/{tournament_id}/tables", response_class=HTMLResponse, response_model=None)
+async def save_tables(
+    request: Request, tournament_id: int, db: DbSession, user: CurrentUser
+) -> HTMLResponse | RedirectResponse:
+    """Schackfyran tables.
+
+    Before round 1: the hall layout the draw will use (tables + boards, added/removed freely).
+    After the draw: the number of boards at each existing table.
+    """
+    tournament, redirect = await run_in_threadpool(_modifiable, request, db, tournament_id, user)
+    if redirect:
+        return redirect
+    if not tournament.is_team_event:
+        raise HTTPException(status_code=404, detail="Only Schackfyran has tables with boards.")
+    form = await request.form(max_fields=1000)
+    default = str(form["default_boards"]) if "default_boards" in form else None
+    before_draw = not tournament.paired_rounds
+    try:
+        if before_draw:
+            message = await run_in_threadpool(
+                players_service.set_table_layout,
+                db,
+                tournament,
+                [str(v) for v in form.getlist("table_label")],
+                [str(v) for v in form.getlist("table_boards")],
+                default,
+            )
+            warnings: list[str] = []
+        else:
+            values = {
+                key.removeprefix("boards_"): str(value)
+                for key, value in form.items()
+                if key.startswith("boards_")
+            }
+            warnings = await run_in_threadpool(
+                players_service.set_table_boards, db, tournament, values, default
+            )
+            message = "Saved the number of boards per table."
+    except service.TournamentError as exc:
+        db.rollback()
+        tournament = await run_in_threadpool(_get_or_404, db, tournament_id)
+        layout = list(
+            zip(form.getlist("table_label"), form.getlist("table_boards"), strict=False)
+        )
+        return templates.TemplateResponse(
+            request,
+            "tournaments/edit.html",
+            {
+                "active_page": "tournaments", "t": tournament, "errors": exc.errors,
+                "add_values": {}, "submitted_tables": dict(form.items()),
+                "submitted_layout": layout,
+            },
+            status_code=422,
+        )
+    if warnings:
+        _flash(request, "error", "Saved. " + " ".join(warnings))
+    else:
+        _flash(request, "success", message)
+    return RedirectResponse(_edit_url(tournament_id, "#tables"), status_code=303)
 
 
 @router.post("/{tournament_id}/players/{player_id}/{action}", response_model=None)

@@ -28,6 +28,23 @@ class TournamentFormat(StrEnum):
         return self == TournamentFormat.SCHACKFYRAN
 
     @property
+    def team_label(self) -> str:
+        """What the player's `team` field means: the team in a team event (required),
+        the player's club otherwise (optional)."""
+        return "Team" if self.is_team_event else "Club"
+
+    @property
+    def result_labels(self) -> dict[str, str]:
+        """How each stored result is shown (white's score first).
+
+        Results are always stored as 1-0 / ½-½ / 0-1; Schackfyran shows the Monrad points
+        the players get instead: win 3, draw 2, loss 1.
+        """
+        if self == TournamentFormat.SCHACKFYRAN:
+            return {"1-0": "3-1", "½-½": "2-2", "0-1": "1-3"}
+        return {"1-0": "1-0", "½-½": "½-½", "0-1": "0-1"}
+
+    @property
     def tables_hold_multiple_boards(self) -> bool:
         """Schackfyran: a table (labelled with letters or digits) holds several boards.
         Other formats: a table is a single board and is numbered."""
@@ -76,6 +93,10 @@ class Tournament(Base):
         cascade="all, delete-orphan",
         order_by="TournamentPlayer.seed",
     )
+    # Schackfyran: tables whose number of boards differs from `boards_per_table`
+    tables: Mapped[list["TournamentTable"]] = relationship(
+        back_populates="tournament", cascade="all, delete-orphan"
+    )
     # Rounds paired so far (`rounds` above is the planned number of rounds)
     paired_rounds: Mapped[list["Round"]] = relationship(  # noqa: F821
         back_populates="tournament",
@@ -112,6 +133,16 @@ class Tournament(Base):
         return len({p.team for p in self.players if p.team})
 
     @property
+    def team_label(self) -> str:
+        """"Team" in Schackfyran, "Club" in individual formats."""
+        return TournamentFormat(self.format).team_label
+
+    @property
+    def result_labels(self) -> dict[str, str]:
+        """Stored result -> how it is shown (Schackfyran: 3-1 / 2-2 / 1-3)."""
+        return TournamentFormat(self.format).result_labels
+
+    @property
     def can_modify(self) -> bool:
         """Only ongoing tournaments can be modified (players withdrawn, renamed, added)."""
         return self.status == TournamentStatus.ONGOING
@@ -119,6 +150,37 @@ class Tournament(Base):
     @property
     def active_players(self) -> list["TournamentPlayer"]:
         return [p for p in self.players if p.is_active]
+
+    @property
+    def names_editable(self) -> bool:
+        """Player names can only be changed in Schackfyran (fixing names on the day)."""
+        return self.format == TournamentFormat.SCHACKFYRAN
+
+    # ---- Schackfyran tables ----
+
+    @property
+    def table_labels(self) -> list[str]:
+        """All tables: the defined layout plus any table a player sits at, in order
+        A, B, ..., AA (or 1, 2, ..., 10)."""
+        labels = {p.table for p in self.players if p.table} | {t.label for t in self.tables}
+        return sorted(labels, key=lambda s: (len(s), s))
+
+    @property
+    def table_layout(self) -> list[tuple[str, int]]:
+        """The hall as set up by the arbiter: (label, boards) per table, in table order.
+        Empty = no layout given; the draw then creates tables from `boards_per_table`."""
+        rows = sorted(self.tables, key=lambda t: (len(t.label), t.label))
+        return [(t.label, t.boards) for t in rows]
+
+    @property
+    def table_boards(self) -> dict[str, int]:
+        """Boards at each table: the table's own number, else the tournament default."""
+        overrides = {t.label: t.boards for t in self.tables}
+        return {
+            label: overrides.get(label, self.boards_per_table)
+            for label in self.table_labels
+            if overrides.get(label, self.boards_per_table) is not None
+        }
 
     @property
     def can_add_players(self) -> bool:
@@ -175,3 +237,22 @@ class TournamentPlayer(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
     tournament: Mapped[Tournament] = relationship(back_populates="players")
+
+
+class TournamentTable(Base):
+    """Schackfyran: a table with its own number of boards (tables can differ in size).
+
+    Only tables that differ from the tournament's default `boards_per_table` need a row.
+    """
+
+    __tablename__ = "tournament_tables"
+    __table_args__ = (UniqueConstraint("tournament_id", "label"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey("tournaments.id", ondelete="CASCADE"), index=True
+    )
+    label: Mapped[str] = mapped_column(String(10))
+    boards: Mapped[int]
+
+    tournament: Mapped[Tournament] = relationship(back_populates="tables")

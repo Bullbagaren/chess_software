@@ -36,7 +36,7 @@ Seats: player.table = "A" (the table), Pairing.board = board number at that tabl
 import math
 import random
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol
 
 from app.services.pairing import History, Pairing, PairingError, Result
@@ -120,12 +120,55 @@ def tables_needed(player_count: int, boards_per_table: int) -> int:
     return max(1, math.ceil((player_count // 2) / boards_per_table))
 
 
+def layout_sizes(player_count: int, layout: Sequence[tuple[str, int]]) -> list[tuple[str, int]]:
+    """How many players each table of a real hall layout gets in the draw.
+
+    layout: (label, boards) per table, in the order tables should be used (A, B, C, ...).
+
+    Uses the tables in order and only as many as needed (fuller tables give Monrad more
+    opponents), then spreads the players over those tables in proportion to their boards:
+    an even number per table, never more than 2 × boards, plus one odd player out (the
+    bye) on the table with the most room. Returns (label, players) for the tables used.
+    """
+    if player_count < 2:
+        raise PairingError("Need at least 2 players.")
+    pairs_needed = player_count // 2
+    available = sum(boards for _, boards in layout)
+    if available < pairs_needed:
+        raise PairingError(
+            f"{player_count} players need {pairs_needed} boards, but the tables have only "
+            f"{available} — add {pairs_needed - available} board"
+            f"{'s' if pairs_needed - available != 1 else ''} or another table."
+        )
+
+    used = 0
+    capacity = 0
+    while capacity < pairs_needed:  # fewest tables (in order) that seat everyone
+        capacity += layout[used][1]
+        used += 1
+    chosen = list(layout[:used])
+
+    pairs = [0] * len(chosen)
+    for _ in range(pairs_needed):  # one pair at a time to the table with the most room left
+        i = min(
+            (i for i, (_, boards) in enumerate(chosen) if pairs[i] < boards),
+            key=lambda i: (pairs[i] / chosen[i][1], i),
+        )
+        pairs[i] += 1
+    sizes = [2 * p for p in pairs]
+    if player_count % 2:  # the odd player sits out (bye) where there is the most room
+        i = min(range(len(chosen)), key=lambda i: (pairs[i] / chosen[i][1], i))
+        sizes[i] += 1
+    return [(label, size) for (label, _), size in zip(chosen, sizes, strict=True) if size]
+
+
 def assign_tables(
     players: Sequence[Player],
     *,
     boards_per_table: int | None = None,
     players_per_table: int | None = None,
     table_count: int | None = None,
+    table_layout: Sequence[tuple[str, int]] | None = None,
     rounds: int | None = None,
     rng: random.Random | None = None,
 ) -> dict[str, list[Player]]:
@@ -137,14 +180,20 @@ def assign_tables(
                          tournament form stores
       players_per_table  a wanted table size (rounded to fit)
       table_count        an exact number of tables
+      table_layout       the real hall: (label, boards) per table, e.g. [("A", 5), ("B", 6)]
+                         — see layout_sizes()
     Give `rounds` too: tables are then merged (fewer, larger tables) until the smallest
     has at least rounds + MIN_TABLE_MARGIN players, so the Monrad pairing doesn't run out
     of opponents late in the tournament. With boards_per_table, merging never goes past
-    the boards available — the board limit wins over the margin.
+    the boards available — the board limit wins over the margin. A table_layout is used
+    as given (it already fills as few tables as possible).
     Returns {table label: players in start-number order}.
     """
-    if sum(x is not None for x in (boards_per_table, players_per_table, table_count)) != 1:
-        raise ValueError("Give exactly one of boards_per_table, players_per_table or table_count.")
+    sizing = (boards_per_table, players_per_table, table_count, table_layout)
+    if sum(x is not None for x in sizing) != 1:
+        raise ValueError(
+            "Give exactly one of boards_per_table, players_per_table, table_count or table_layout."
+        )
     rng = rng or random.Random()
     n = len(players)
     if rounds is not None and n <= rounds:
@@ -152,21 +201,27 @@ def assign_tables(
             f"{n} players can play at most {n - 1} rounds without meeting someone twice "
             f"({rounds} requested)."
         )
-    if boards_per_table is not None:
-        table_count = tables_needed(n, boards_per_table)
-    elif players_per_table is not None:
-        table_count = max(1, round(n / max(2, players_per_table)))
-    sizes = table_sizes(n, table_count)
+    if table_layout is not None:
+        labelled = layout_sizes(n, table_layout)
+        labels = [label for label, _ in labelled]
+        sizes = [size for _, size in labelled]
+    else:
+        if boards_per_table is not None:
+            table_count = tables_needed(n, boards_per_table)
+        elif players_per_table is not None:
+            table_count = max(1, round(n / max(2, players_per_table)))
+        sizes = table_sizes(n, table_count)
 
-    def fits(candidate: list[int]) -> bool:
-        return boards_per_table is None or max(s // 2 for s in candidate) <= boards_per_table
+        def fits(candidate: list[int]) -> bool:
+            return boards_per_table is None or max(s // 2 for s in candidate) <= boards_per_table
 
-    if rounds is not None:
-        while len(sizes) > 1 and min(sizes) < rounds + MIN_TABLE_MARGIN:
-            merged = table_sizes(n, len(sizes) - 1)
-            if not fits(merged):
-                break
-            sizes = merged
+        if rounds is not None:
+            while len(sizes) > 1 and min(sizes) < rounds + MIN_TABLE_MARGIN:
+                merged = table_sizes(n, len(sizes) - 1)
+                if not fits(merged):
+                    break
+                sizes = merged
+        labels = [table_label(i) for i in range(len(sizes))]
     tables: list[list[Player]] = [[] for _ in sizes]
     team_at_table: list[Counter[str]] = [Counter() for _ in sizes]
 
@@ -198,8 +253,7 @@ def assign_tables(
                 team_at_table[best][key] += 1
 
     result: dict[str, list[Player]] = {}
-    for i, table_players in enumerate(tables):
-        label = table_label(i)
+    for label, table_players in zip(labels, tables, strict=True):
         rng.shuffle(table_players)  # the lottning: random start numbers
         for number, p in enumerate(table_players, start=1):
             p.table = label
@@ -213,6 +267,7 @@ def place_late_player(
     all_players: Sequence[Player],
     *,
     boards_per_table: int | None,
+    table_boards: Mapping[str, int] | None = None,
 ) -> tuple[str, bool]:
     """Seat a player who joins after the table draw (sets player.table and .start_number).
 
@@ -242,8 +297,10 @@ def place_late_player(
     )
 
     def fits(label: str) -> bool:
-        # n + 1 players need (n + 1) // 2 boards; an odd player out gets the bye
-        return boards_per_table is None or (count[label] + 1) // 2 <= boards_per_table
+        # n + 1 players need (n + 1) // 2 boards; an odd player out gets the bye.
+        # A table's own number of boards (table_boards) wins over the default.
+        boards = (table_boards or {}).get(label, boards_per_table)
+        return boards is None or (count[label] + 1) // 2 <= boards
 
     candidates = [label for label in labels if fits(label)]
     over_capacity = not candidates

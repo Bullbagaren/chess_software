@@ -139,11 +139,11 @@
                   <select name="result_{{ g.id }}" class="result-select" aria-label="Result {{ g.white.name }} – {{ g.black.name }}">
                     <option value="" {% if not g.result %}selected{% endif %}>—</option>
                     {% for value, stored in [("1-0", "1-0"), ("1/2-1/2", "½-½"), ("0-1", "0-1")] %}
-                    <option value="{{ value }}" {% if g.result == stored %}selected{% endif %}>{{ stored }}</option>
+                    <option value="{{ value }}" {% if g.result == stored %}selected{% endif %}>{{ t.result_labels[stored] }}</option>
                     {% endfor %}
                   </select>
                 {% else %}
-                  {{ g.result or "—" }}
+                  {{ t.result_labels.get(g.result, "—") if g.result else "—" }}
                 {% endif %}
               </td>
               <td>{% if g.black %}{{ g.black.name }}{% if g.black.team %} <span class="subtle small">({{ g.black.team }})</span>{% endif %}{% endif %}</td>
@@ -220,7 +220,7 @@
           <th scope="col" class="num col-narrow">Seed</th>
           {% endif %}
           <th scope="col">Name</th>
-          {% if show_team %}<th scope="col">Team</th>{% endif %}
+          {% if show_team %}<th scope="col">{{ t.team_label }}</th>{% endif %}
           {% if show_table %}<th scope="col" class="num col-narrow hide-sm">Table</th>{% endif %}
           <th scope="col" class="num hide-sm">Rating</th>
           {% if board %}

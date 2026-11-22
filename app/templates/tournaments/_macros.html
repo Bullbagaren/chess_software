@@ -7,7 +7,7 @@
   <li>{{ t.format_label }}</li>
   {% if t.time_control %}<li>{{ t.time_control }}</li>{% endif %}
   <li>{{ t.players | length }} players</li>
-  {% if t.team_count %}<li>{{ t.team_count }} teams</li>{% endif %}
+  {% if t.team_count %}<li>{{ t.team_count }} {{ "teams" if t.is_team_event else "clubs" }}</li>{% endif %}
   {% if t.rounds %}<li>{{ t.rounds }} rounds</li>{% endif %}
   {% if t.boards_per_table %}<li>{{ t.boards_per_table }} boards per table</li>{% endif %}
 </ul>

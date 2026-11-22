@@ -15,6 +15,7 @@ from app.models import (
     TournamentFormat,
     TournamentPlayer,
     TournamentStatus,
+    TournamentTable,
     User,
 )
 from app.services.pairing import round_robin, schackfyran
@@ -51,6 +52,43 @@ class TournamentError(Exception):
     def __init__(self, errors: dict[str, str]):
         super().__init__("; ".join(f"{k}: {v}" for k, v in errors.items()))
         self.errors = errors
+
+
+def parse_table_layout(labels: list[str], boards: list[str]) -> list[tuple[str, int]]:
+    """Schackfyran hall layout from form rows (label + boards per table).
+
+    Empty rows are skipped; labels are letters or digits ("A", "12"), stored in capitals.
+    Raises ValueError with a readable message. Returns [] when no table was given.
+    """
+    boards = boards + [""] * (len(labels) - len(boards))
+    layout: list[tuple[str, int]] = []
+    seen: set[str] = set()
+    for raw_label, raw_boards in zip(labels, boards, strict=False):
+        label, count = raw_label.strip().upper(), raw_boards.strip()
+        if not label and not count:
+            continue
+        if not TABLE_LABEL_RE.match(label):
+            raise ValueError(
+                f"Table {label or '(no name)'}: use letters or digits, e.g. A, B or 12."
+            )
+        if label in seen:
+            raise ValueError(f"Table {label} is listed twice.")
+        if not count.isdigit() or not 1 <= int(count) <= MAX_BOARDS_PER_TABLE:
+            raise ValueError(f"Table {label}: enter 1–{MAX_BOARDS_PER_TABLE} boards.")
+        seen.add(label)
+        layout.append((label, int(count)))
+    return sorted(layout, key=lambda t: (len(t[0]), t[0]))
+
+
+def layout_capacity_error(player_count: int, layout: list[tuple[str, int]]) -> str | None:
+    """A message if the tables can't seat this many players (2 per board + 1 bye)."""
+    needed, available = player_count // 2, sum(b for _, b in layout)
+    if layout and needed > available:
+        return (
+            f"{player_count} players need {needed} boards, but the tables have {available}. "
+            "Add boards or tables."
+        )
+    return None
 
 
 @dataclass
@@ -98,6 +136,8 @@ def create_tournament(
     location: str = "",
     rounds: str = "",
     boards_per_table: str = "",
+    table_labels: list[str] | None = None,
+    table_boards: list[str] | None = None,
     players: list[PlayerEntry],
 ) -> Tournament:
     errors: dict[str, str] = {}
@@ -199,6 +239,17 @@ def create_tournament(
         else:
             boards = int(value)
 
+    # Optional hall layout: the real tables with their own number of boards (Schackfyran)
+    layout: list[tuple[str, int]] = []
+    if fmt and fmt.tables_hold_multiple_boards:
+        try:
+            layout = parse_table_layout(table_labels or [], table_boards or [])
+        except ValueError as exc:
+            errors["tables"] = str(exc)
+        else:
+            if "players" not in errors and (problem := layout_capacity_error(len(cleaned), layout)):
+                errors["tables"] = problem
+
     if errors:
         raise TournamentError(errors)
 
@@ -233,11 +284,26 @@ def create_tournament(
             )
             for seed, (pname, pteam, rating, _, table, board) in enumerate(cleaned, start=1)
         ],
+        tables=[TournamentTable(label=label, boards=count) for label, count in layout],
     )
     db.add(tournament)
     db.commit()
     db.refresh(tournament)
     return tournament
+
+
+def _start_if_due(db: Session, tournaments: list[Tournament]) -> None:
+    """Upcoming tournaments become ongoing on their start date (so they can be modified
+    on the day, e.g. to fix the table layout before round 1)."""
+    today = date.today()
+    started = [
+        t for t in tournaments
+        if t.status == TournamentStatus.UPCOMING and t.start_date <= today
+    ]
+    for t in started:
+        t.status = TournamentStatus.ONGOING
+    if started:
+        db.commit()
 
 
 def list_tournaments(db: Session) -> dict[str, list[Tournament]]:
@@ -247,6 +313,7 @@ def list_tournaments(db: Session) -> dict[str, list[Tournament]]:
         .options(selectinload(Tournament.players))
         .order_by(Tournament.start_date.desc(), Tournament.id.desc())  # newest first
     ).all()
+    _start_if_due(db, list(rows))
     groups: dict[str, list[Tournament]] = {s.value: [] for s in TournamentStatus}
     for t in rows:
         groups.setdefault(t.status, []).append(t)
@@ -257,12 +324,16 @@ def list_tournaments(db: Session) -> dict[str, list[Tournament]]:
 def get_tournament(db: Session, tournament_id: int) -> Tournament | None:
     """A tournament with its players, rounds and games loaded (a few queries, not hundreds)."""
     games = selectinload(Tournament.paired_rounds).selectinload(Round.games)
-    return db.scalar(
+    tournament = db.scalar(
         select(Tournament)
         .options(
             selectinload(Tournament.players),
+            selectinload(Tournament.tables),
             games.selectinload(Game.white),
             games.selectinload(Game.black),
         )
         .where(Tournament.id == tournament_id)
     )
+    if tournament is not None:
+        _start_if_due(db, [tournament])
+    return tournament

@@ -5,9 +5,15 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Tournament, TournamentFormat, TournamentPlayer, User
+from app.models import Tournament, TournamentFormat, TournamentPlayer, TournamentTable, User
 from app.services.pairing import PairingError, schackfyran
-from app.services.tournaments import MAX_PLAYERS, TournamentError
+from app.services.tournaments import (
+    MAX_BOARDS_PER_TABLE,
+    MAX_PLAYERS,
+    TournamentError,
+    layout_capacity_error,
+    parse_table_layout,
+)
 
 
 @dataclass
@@ -54,6 +60,9 @@ def update_players(db: Session, tournament: Tournament, edits: dict[int, PlayerE
             new_values[pid] = _clean(tournament, edit)
         except ValueError as exc:
             problems.append(f"{player.name}: {exc}.")
+            continue
+        if not tournament.names_editable and new_values[pid][0] != player.name:
+            problems.append(f"{player.name}: names can only be changed in Schackfyran.")
 
     # Same name in the same team twice is not allowed (different teams is fine)
     seen: dict[tuple[str, str], str] = {}
@@ -93,14 +102,101 @@ def reinstate(db: Session, tournament: Tournament, player: TournamentPlayer) -> 
         return None
     player.withdrawn_after_round = None
     db.commit()
-    if player.table and tournament.boards_per_table:
-        at_table = [p for p in tournament.players if p.table == player.table and p.is_active]
-        if len(at_table) // 2 > tournament.boards_per_table:
-            return (
-                f"Table {player.table} now has {len(at_table)} players — more than its "
-                f"{tournament.boards_per_table} boards seat."
-            )
+    return table_warning(tournament, player.table) if player.table else None
+
+
+def table_warning(tournament: Tournament, label: str) -> str | None:
+    """A warning if a table has more active players than its boards seat."""
+    boards = tournament.table_boards.get(label)
+    if boards is None:
+        return None
+    players = sum(1 for p in tournament.players if p.table == label and p.is_active)
+    if players // 2 > boards:  # an odd player out gets the bye and needs no board
+        return (
+            f"Table {label} has {players} players but only {boards} board"
+            f"{'s' if boards != 1 else ''} ({2 * boards + 1} players at most)."
+        )
     return None
+
+
+def set_table_boards(
+    db: Session, tournament: Tournament, values: dict[str, str], default: str | None = None
+) -> list[str]:
+    """Schackfyran: change the number of boards at individual tables (and the default
+    used for the table draw / tables without their own number).
+
+    Nothing is saved if any value is invalid. Returns warnings for tables that now have
+    more players than their boards seat.
+    """
+    def parse(raw: str, what: str) -> int:
+        raw = raw.strip()
+        if not raw.isdigit() or not 1 <= int(raw) <= MAX_BOARDS_PER_TABLE:
+            raise TournamentError(
+                {"tables": f"{what}: enter a number of boards between 1 and "
+                           f"{MAX_BOARDS_PER_TABLE}. Nothing was saved."}
+            )
+        return int(raw)
+
+    new_default = parse(default, "Default") if default is not None else tournament.boards_per_table
+    labels = set(tournament.table_labels)
+    wanted = {
+        label: parse(raw, f"Table {label}") for label, raw in values.items() if label in labels
+    }
+
+    tournament.boards_per_table = new_default
+    existing = {t.label: t for t in tournament.tables}
+    for label, boards in wanted.items():  # every table keeps its own number of boards
+        row = existing.get(label)
+        if row is None:
+            tournament.tables.append(TournamentTable(label=label, boards=boards))
+        else:
+            row.boards = boards
+    db.commit()
+    return [w for label in tournament.table_labels if (w := table_warning(tournament, label))]
+
+
+def set_table_layout(
+    db: Session,
+    tournament: Tournament,
+    labels: list[str],
+    boards: list[str],
+    default: str | None = None,
+) -> str:
+    """Before round 1: replace the hall layout (the tables and their boards) that the
+    table draw will use. No rows = no layout (equal tables from the default).
+
+    Returns a short description for the arbiter.
+    """
+    if tournament.paired_rounds:
+        raise TournamentError(
+            {"tables": "The tables have been drawn — change boards per table instead."}
+        )
+    try:
+        layout = parse_table_layout(labels, boards)
+    except ValueError as exc:
+        raise TournamentError({"tables": f"{exc} Nothing was saved."}) from exc
+    if default is not None:
+        raw = default.strip()
+        if not raw.isdigit() or not 1 <= int(raw) <= MAX_BOARDS_PER_TABLE:
+            raise TournamentError(
+                {"tables": f"Default: enter 1–{MAX_BOARDS_PER_TABLE} boards. Nothing was saved."}
+            )
+        tournament.boards_per_table = int(raw)
+    active = len(tournament.active_players)
+    if problem := layout_capacity_error(active, layout):
+        raise TournamentError({"tables": f"{problem} Nothing was saved."})
+
+    tournament.tables.clear()
+    db.flush()  # remove the old rows before adding labels that may be reused
+    tournament.tables.extend(TournamentTable(label=label, boards=count) for label, count in layout)
+    db.commit()
+    if not layout:
+        return "No table layout: the draw makes equal tables from the default boards per table."
+    total = sum(count for _, count in layout)
+    return (
+        f"Saved {len(layout)} table{'s' if len(layout) != 1 else ''} with {total} boards "
+        f"(seats {2 * total} players, plus one on a bye; {active} registered)."
+    )
 
 
 def add_player(
@@ -138,7 +234,10 @@ def add_player(
     if fmt == TournamentFormat.SCHACKFYRAN and rounds_played:
         try:
             table, over = schackfyran.place_late_player(
-                player, tournament.players, boards_per_table=tournament.boards_per_table
+                player,
+                tournament.players,
+                boards_per_table=tournament.boards_per_table,
+                table_boards=tournament.table_boards,
             )
         except PairingError as exc:
             db.rollback()
@@ -147,7 +246,7 @@ def add_player(
         if over:
             message += (
                 f" Every table was full, so table {table} now needs an extra board "
-                f"(more than {tournament.boards_per_table})."
+                f"(more than its {tournament.table_boards.get(table)})."
             )
     if rounds_played:
         message += f" They join from round {rounds_played + 1} with 0 points."

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% import "tournaments/_macros.html" as tm with context %}
+{% import "tournaments/_table_layout.html" as tl %}
 
 {% block title %}Modify {{ t.name }} · Chess Software{% endblock %}
 
-{% set show_team = t.is_team_event or t.team_count %}
+{% set show_team = True %}{# Team (Schackfyran) or Club (other formats) — always editable #}
 {% set show_table = t.players | selectattr("table") | list %}
 {% set submitted = submitted or {} %}
 {% set active_count = t.active_players | length %}
@@ -30,7 +31,11 @@
 <section class="card table-card" id="players" aria-labelledby="players-title">
   <div class="card-head padded">
     <h2 id="players-title">Players <span class="count">{{ t.players | length }}</span></h2>
-    <span class="subtle small">Edit names{{ ", teams" if show_team }} and ratings, then press Save. Withdrawn players keep their games and points but aren't paired again.</span>
+    <span class="subtle small">
+      Edit {{ "names, " if t.names_editable }}{{ t.team_label | lower }}s and ratings, then press Save.
+      {% if not t.names_editable %}Names can only be changed in Schackfyran.{% endif %}
+      Withdrawn players keep their games and points but aren't paired again.
+    </span>
   </div>
 
   {% if errors.players %}
@@ -44,7 +49,7 @@
           <tr>
             <th scope="col" class="num col-narrow">Seed</th>
             <th scope="col">Name</th>
-            {% if show_team %}<th scope="col">Team</th>{% endif %}
+            {% if show_team %}<th scope="col">{{ t.team_label }}</th>{% endif %}
             <th scope="col" class="col-rating hide-sm">Rating</th>
             {% if show_table %}<th scope="col" class="num col-narrow hide-sm">Table</th>{% endif %}
             <th scope="col" class="hide-sm">Status</th>
@@ -56,13 +61,17 @@
           <tr class="{{ 'is-withdrawn' if not p.is_active }}">
             <td class="num">{{ p.seed }}</td>
             <td>
+              {% if t.names_editable %}
               <input class="cell-input" name="name_{{ p.id }}" maxlength="100" required
                      value="{{ submitted.get('name_' ~ p.id, p.name) }}" aria-label="Name of player {{ p.seed }}">
+              {% else %}
+              <span class="cell-text">{{ p.name }}</span>
+              {% endif %}
             </td>
             {% if show_team %}
             <td>
               <input class="cell-input" name="team_{{ p.id }}" maxlength="100" {% if t.is_team_event %}required{% endif %}
-                     value="{{ submitted.get('team_' ~ p.id, p.team or '') }}" aria-label="Team of player {{ p.seed }}">
+                     value="{{ submitted.get('team_' ~ p.id, p.team or '') }}" aria-label="{{ t.team_label }} of player {{ p.seed }}">
             </td>
             {% endif %}
             <td class="hide-sm">
@@ -101,6 +110,86 @@
   {% endfor %}
 </section>
 
+{# ---------- Schackfyran: boards per table ---------- #}
+{% if t.is_team_event %}
+{% set submitted_tables = submitted_tables or {} %}
+<section class="card table-card" id="tables" aria-labelledby="tables-title">
+  <div class="card-head padded">
+    <h2 id="tables-title">Tables{% if t.table_labels %} <span class="count">{{ t.table_labels | length }}</span>{% endif %}</h2>
+    <span class="subtle small">
+      {% if t.paired_rounds %}
+      Boards available at each table. A table seats 2 players per board, plus one on a bye.
+      Used to seat late players and to warn when a table is over-full.
+      {% else %}
+      Set up the hall before round 1: the table draw places players on these tables, never more
+      than their boards seat.
+      {% endif %}
+    </span>
+  </div>
+  {% if errors.tables %}<p class="field-error padded-x players-error" role="alert">{{ errors.tables }}</p>{% endif %}
+
+  <form method="post" action="/tournaments/{{ t.id }}/tables">
+    <div class="tables-default padded-x">
+      <div class="field">
+        <label for="default_boards">Default boards per table</label>
+        <input id="default_boards" name="default_boards" type="number" min="1" max="200" required
+               class="input-short" value="{{ submitted_tables.get('default_boards', t.boards_per_table or '') }}">
+        <p class="field-hint">
+          {% if t.paired_rounds %}For tables without their own number below.{% else %}Used for new tables, and for the draw if no tables are listed.{% endif %}
+        </p>
+      </div>
+    </div>
+
+    {% if not t.paired_rounds %}
+    <div class="padded-x">
+      {{ tl.layout_editor(submitted_layout or t.table_layout, "default_boards", players=t.active_players | length) }}
+    </div>
+    {% elif t.table_labels %}
+    {% set boards = t.table_boards %}
+    <div class="table-scroll">
+      <table class="table tables-table">
+        <thead>
+          <tr>
+            <th scope="col">Table</th>
+            <th scope="col" class="num">Players</th>
+            <th scope="col" class="num">Boards needed</th>
+            <th scope="col" class="col-boards">Boards available</th>
+            <th scope="col"><span class="visually-hidden">Status</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for label in t.table_labels %}
+          {% set active_here = t.players | selectattr("table", "equalto", label) | selectattr("is_active") | list | length %}
+          {% set needed = active_here // 2 %}
+          {% set available = boards.get(label) %}
+          <tr>
+            <th scope="row" class="table-label">{{ label }}</th>
+            <td class="num">{{ active_here }}{% if active_here % 2 %} <span class="subtle small">(1 bye)</span>{% endif %}</td>
+            <td class="num">{{ needed }}</td>
+            <td>
+              <input class="cell-input cell-short" name="boards_{{ label }}" type="number" min="1" max="200" required
+                     value="{{ submitted_tables.get('boards_' ~ label, available or '') }}" aria-label="Boards at table {{ label }}">
+            </td>
+            <td class="nowrap">
+              {% if available and needed > available %}
+                <span class="pair-note"><span class="warn-dot" aria-hidden="true"></span>{{ needed - available }} board{{ "s" if needed - available != 1 }} short</span>
+              {% elif available %}
+                <span class="subtle small">{{ available - needed }} free</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    <div class="form-actions padded">
+      <button class="btn btn-primary" type="submit">{{ "Save boards" if t.paired_rounds else "Save tables" }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
 {# ---------- Late entry ---------- #}
 <section class="card" id="add" aria-labelledby="add-title">
   <div class="card-head">
@@ -123,9 +212,9 @@
         <label for="add-name">Name</label>
         <input id="add-name" name="name" maxlength="100" required value="{{ add_values.name or '' }}">
       </div>
-      {% if show_team or t.is_team_event %}
+      {% if show_team %}
       <div class="field">
-        <label for="add-team">Team{% if not t.is_team_event %} <span class="optional">optional</span>{% endif %}</label>
+        <label for="add-team">{{ t.team_label }}{% if not t.is_team_event %} <span class="optional">optional</span>{% endif %}</label>
         <input id="add-team" name="team" maxlength="100" {% if t.is_team_event %}required{% endif %}
                value="{{ add_values.team or '' }}" list="team-names">
         <datalist id="team-names">
@@ -143,4 +232,8 @@
     <p class="subtle">Players can't be added to a {{ t.format_label | lower }} once round 1 has been paired — the schedule is fixed.</p>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/table-layout.js') }}" defer></script>
 {% endblock %}

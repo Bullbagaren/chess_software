@@ -1,6 +1,7 @@
 """Modify page: withdraw / reinstate, edit players, late entries."""
 
 import html
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -279,5 +280,219 @@ def test_swiss_withdrawal_and_late_entry():
     assert r.status_code == 303
     names = paired_names(tid, 2)
     assert "Player 0" not in names and "Late Swiss" in names
+    with SessionLocal() as db:
+        assert db.get(Tournament, tid).status == "ongoing"
+
+
+# ---------------------------------------------------------------- names: Schackfyran only
+
+def test_names_are_read_only_outside_schackfyran():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    page = text(client.get(f"/tournaments/{tid}/edit"))
+    assert 'name="name_' not in page and "Names can only be changed in Schackfyran." in page
+
+    p = players_of(tid)["Player 1"]
+    sneaky = {f"name_{p.id}": "Sneaky", f"rating_{p.id}": ""}
+    r = client.post(f"/tournaments/{tid}/players", data=sneaky)
+    assert r.status_code == 422 and "names can only be changed in Schackfyran" in text(r)
+    assert "Sneaky" not in players_of(tid)
+
+    r = client.post(f"/tournaments/{tid}/players", data={f"rating_{p.id}": "1777"})
+    assert "Saved changes to 1 player." in text(r)
+    assert players_of(tid)["Player 1"].rating == 1777  # ratings stay editable
+
+
+# ---------------------------------------------------------------- boards per table
+
+def table_sizes(tid) -> dict[str, int]:
+    sizes: dict[str, int] = {}
+    for p in players_of(tid).values():
+        if p.table and p.withdrawn_after_round is None:
+            sizes[p.table] = sizes.get(p.table, 0) + 1
+    return sizes
+
+
+def test_boards_can_differ_per_table():
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 16, rounds="3", boards_per_table="4")
+    client = client_for(organizer)
+    pair(client, tid, 1)  # 16 players, 4 boards -> tables A and B with 8 each
+    assert table_sizes(tid) == {"A": 8, "B": 8}
+    page = text(client.get(f"/tournaments/{tid}/edit"))
+    assert 'name="boards_A"' in page and 'name="boards_B"' in page
+
+    r = client.post(f"/tournaments/{tid}/tables",
+                    data={"default_boards": "4", "boards_A": "6", "boards_B": "4"})
+    assert "Saved the number of boards per table." in text(r)
+    with SessionLocal() as db:
+        t = get_tournament(db, tid)
+        assert t.table_boards == {"A": 6, "B": 4}
+        assert t.table_layout == [("A", 6), ("B", 4)]  # every table keeps its own number
+
+    # Late entries go where there is room: B is full (8 players, 4 boards; a 9th would sit
+    # out on a bye, which still fits), A has 2 spare boards
+    for i in range(4):
+        client.post(f"/tournaments/{tid}/players/add", data={"name": f"Late {i}", "team": "Z"})
+    sizes = table_sizes(tid)
+    assert sizes["A"] + sizes["B"] == 20 and sizes["B"] <= 9
+
+
+def test_fewer_boards_than_needed_gives_a_warning():
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 16, rounds="3", boards_per_table="4")
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    r = client.post(f"/tournaments/{tid}/tables",
+                    data={"default_boards": "4", "boards_A": "3", "boards_B": "4"})
+    assert "Table A has 8 players but only 3 boards (7 players at most)." in text(r)
+    assert "1 board short" in text(client.get(f"/tournaments/{tid}/edit"))
+
+
+def test_invalid_board_numbers_save_nothing():
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 16, rounds="3", boards_per_table="4")
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    r = client.post(f"/tournaments/{tid}/tables",
+                    data={"default_boards": "4", "boards_A": "9", "boards_B": "0"})
+    assert r.status_code == 422 and "Table B: enter a number of boards" in text(r)
+    with SessionLocal() as db:
+        assert get_tournament(db, tid).table_boards == {"A": 4, "B": 4}
+
+
+def test_default_boards_before_round_one_is_used_for_the_draw():
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 12, rounds="3", boards_per_table="6")
+    client = client_for(organizer)
+    page = text(client.get(f"/tournaments/{tid}/edit"))
+    assert "for the draw if no tables are listed" in page
+    client.post(f"/tournaments/{tid}/tables", data={"default_boards": "3"})
+    pair(client, tid, 1)
+    assert sorted(table_sizes(tid).values()) == [6, 6]  # 3 boards -> two tables of 6
+
+
+def test_tables_section_only_for_schackfyran():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    assert 'id="tables"' not in client.get(f"/tournaments/{tid}/edit").text
+    r = client.post(f"/tournaments/{tid}/tables", data={"default_boards": "3"})
+    assert r.status_code == 404
+
+
+# ---------------------------------------------------------------- hall layout before the draw
+
+def create_schackfyran(client, n: int, layout: list[tuple[str, str]], boards="5", start=None):
+    data = {
+        "name": "Hall test",
+        "format": "schackfyran",
+        "start_date": (start or date.today()).isoformat(),
+        "rounds": "3",
+        "boards_per_table": boards,
+        "player_name": [f"Elev {i}" for i in range(n)],
+        "player_team": [f"Klass {i % 6}" for i in range(n)],
+        "player_rating": [""] * n,
+        "table_label": [label for label, _ in layout],
+        "table_boards": [b for _, b in layout],
+    }
+    return client.post("/tournaments/new", data=data, follow_redirects=False)
+
+
+def test_create_with_hall_layout_and_draw_uses_it():
+    organizer = make_user()
+    client = client_for(organizer)
+    r = create_schackfyran(client, 30, [("a", "5"), ("B", "6"), ("C", "4")])
+    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    with SessionLocal() as db:
+        assert get_tournament(db, tid).table_layout == [("A", 5), ("B", 6), ("C", 4)]
+    pair(client, tid, 1)
+    sizes = table_sizes(tid)
+    assert sum(sizes.values()) == 30
+    assert sizes["A"] // 2 <= 5 and sizes["B"] // 2 <= 6 and sizes.get("C", 0) // 2 <= 4
+    for g in games(tid, 1):
+        assert g.board <= {"A": 5, "B": 6, "C": 4}[g.table]
+
+
+def test_create_rejects_a_hall_that_is_too_small():
+    client = client_for(make_user())
+    r = create_schackfyran(client, 30, [("A", "5"), ("B", "6")])
+    assert r.status_code == 422
+    assert "30 players need 15 boards, but the tables have 11." in text(r)
+    assert 'value="B"' in text(r)  # the typed layout is kept
+
+
+def test_numbered_tables_work_too():
+    organizer = make_user()
+    client = client_for(organizer)
+    r = create_schackfyran(client, 20, [("1", "5"), ("2", "5")])
+    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    pair(client, tid, 1)
+    assert set(table_sizes(tid)) == {"1", "2"}
+
+
+def test_hall_layout_can_be_changed_on_the_modify_page_before_round_one():
+    organizer = make_user()
+    client = client_for(organizer)
+    r = create_schackfyran(client, 24, [])
+    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    page = text(client.get(f"/tournaments/{tid}/edit"))
+    assert "data-table-layout" in page and "Save tables" in page
+
+    layout = {"default_boards": "5", "table_label": ["A", "B", "C", "D"],
+              "table_boards": ["4", "4", "3", "3"]}
+    r = client.post(f"/tournaments/{tid}/tables", data=layout)
+    assert "Saved 4 tables with 14 boards" in text(r)
+    pair(client, tid, 1)
+    boards = {"A": 4, "B": 4, "C": 3, "D": 3}
+    assert all(size // 2 <= boards[label] for label, size in table_sizes(tid).items())
+
+    # After the draw the layout editor is replaced by per-table boards
+    page = text(client.get(f"/tournaments/{tid}/edit"))
+    assert "data-table-layout" not in page and 'name="boards_A"' in page
+
+
+def test_layout_errors_save_nothing():
+    organizer = make_user()
+    client = client_for(organizer)
+    r = create_schackfyran(client, 20, [("A", "6"), ("B", "6")])
+    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    for bad, message in (
+        ({"table_label": ["A", "a"], "table_boards": ["6", "6"]}, "Table A is listed twice."),
+        ({"table_label": ["A-1"], "table_boards": ["6"]}, "use letters or digits"),
+        ({"table_label": ["A"], "table_boards": ["0"]}, "enter 1–200 boards"),
+        ({"table_label": ["A"], "table_boards": ["5"]}, "20 players need 10 boards"),
+    ):
+        r = client.post(f"/tournaments/{tid}/tables", data={"default_boards": "5", **bad})
+        assert r.status_code == 422 and message in text(r), message
+    with SessionLocal() as db:
+        assert get_tournament(db, tid).table_layout == [("A", 6), ("B", 6)]
+
+
+def test_empty_layout_means_equal_tables_from_the_default():
+    organizer = make_user()
+    client = client_for(organizer)
+    r = create_schackfyran(client, 20, [("A", "6"), ("B", "6")])
+    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    r = client.post(f"/tournaments/{tid}/tables", data={"default_boards": "5"})
+    assert "No table layout" in text(r)
+    pair(client, tid, 1)
+    assert sorted(table_sizes(tid).values()) == [10, 10]  # 5 boards -> two tables of 10
+
+
+def test_upcoming_tournament_becomes_ongoing_on_its_start_date():
+    organizer = make_user()
+    client = client_for(organizer)
+    r = create_schackfyran(client, 10, [], start=date.today() + timedelta(days=3))
+    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    with SessionLocal() as db:
+        t = db.get(Tournament, tid)
+        assert t.status == "upcoming"
+        t.start_date = date.today()  # the event day arrives
+        db.commit()
+    assert client.get(f"/tournaments/{tid}/edit").status_code == 200  # modifiable on the day
     with SessionLocal() as db:
         assert db.get(Tournament, tid).status == "ongoing"

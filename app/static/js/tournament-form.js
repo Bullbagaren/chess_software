@@ -1,7 +1,7 @@
 // Create-tournament form:
 //  - add/remove player rows, keep numbering and counts up to date
 //  - show the "rounds" field only where the organizer chooses it (data-manual-rounds on the radio)
-//  - show the Team column for team events (data-team-event on the radio), e.g. Schackfyran
+//  - label the team column "Team" for team events (Schackfyran) and "Club" otherwise
 //  - "Paste a list of players": one per line, name first, then team and/or rating
 (function () {
   const form = document.getElementById("tournament-form");
@@ -25,7 +25,8 @@
   const rows = () => Array.from(list.querySelectorAll(".player-row:not(.player-head)"));
   const input = (row, field) => row.querySelector(`[name="player_${field}"]`);
   const isEmpty = (row) => ["name", "team", "rating"].every((f) => !input(row, f).value.trim());
-  const teamEvent = () => list.classList.contains("with-team");
+  const teamColLabel = document.getElementById("team-col-label");
+  let teamLabel = teamColLabel ? teamColLabel.textContent.trim() : "Club";
 
   // ---------- Numbering & counts ----------
   function renumber() {
@@ -33,7 +34,7 @@
       const n = i + 1;
       row.querySelector(".player-num").textContent = n;
       input(row, "name").setAttribute("aria-label", `Player ${n} name`);
-      input(row, "team").setAttribute("aria-label", `Player ${n} team`);
+      input(row, "team").setAttribute("aria-label", `Player ${n} ${teamLabel.toLowerCase()}`);
       input(row, "rating").setAttribute("aria-label", `Player ${n} rating`);
       row.querySelector(".remove-player").setAttribute("aria-label", `Remove player ${n}`);
     });
@@ -144,12 +145,7 @@
       list.appendChild(fragment);
       renumber();
 
-      const withTeam = players.filter((p) => p.team).length;
-      if (withTeam && !teamEvent()) {
-        pasteResult.textContent = `Added ${players.length} players. Teams are only shown for team events.`;
-      } else {
-        pasteResult.textContent = `Added ${players.length} player${players.length === 1 ? "" : "s"}.`;
-      }
+      pasteResult.textContent = `Added ${players.length} player${players.length === 1 ? "" : "s"}.`;
       pasteText.value = "";
     });
   }
@@ -163,11 +159,18 @@
 
     if (boardsField) boardsField.hidden = !(fmt && fmt.dataset.multiBoardTables === "true");
 
+    // The same column is "Team" in team events (required) and "Club" otherwise (optional)
     const team = !!fmt && fmt.dataset.teamEvent === "true";
-    list.classList.toggle("with-team", team);
+    teamLabel = (fmt && fmt.dataset.teamLabel) || "Club";
+    if (teamColLabel) teamColLabel.textContent = teamLabel;
+    document.querySelectorAll(".team-word").forEach((el) => (el.textContent = teamLabel.toLowerCase()));
+    rows().forEach((row) => {
+      input(row, "team").placeholder = team ? teamLabel : `${teamLabel} (optional)`;
+    });
+    renumber();
     if (teamCountEl) teamCountEl.hidden = !team;
     if (hintEl) {
-      hintEl.textContent = (team ? "Every player needs a team. " : "") +
+      hintEl.textContent = (team ? "Every player needs a team. " : "Club is optional. ") +
         "Rating is optional — unrated players are seeded last.";
     }
   }

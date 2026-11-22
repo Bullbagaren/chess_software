@@ -126,3 +126,41 @@ def test_byes_score_by_format():
     assert len(bye_rows) == 1 and bye_rows[0].points == 1
     with SessionLocal() as db:
         assert db.get(Tournament, tid).format == "round_robin"
+
+
+def test_schackfyran_results_are_shown_as_monrad_points():
+    organizer = make_user()
+    tid = make_tournament(organizer, "schackfyran", 6, rounds="3", boards_per_table="5")
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    page = client.get(f"/tournaments/{tid}").text
+    options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', page)
+    shown = {label for value, label in options if value}
+    assert shown == {"3-1", "2-2", "1-3"}  # white's points first
+    assert ">1-0<" not in page and ">0-1<" not in page
+
+    results(client, tid, 1, ["1-0", "1/2-1/2", "0-1"])
+    stored = [g.result for g in games(tid, 1)]
+    assert stored == ["1-0", "½-½", "0-1"]  # stored the same way for every format
+
+    page = client.get(f"/tournaments/{tid}").text
+    assert re.search(r'<option value="1-0" selected>3-1</option>', page)
+    assert re.search(r'<option value="1/2-1/2" selected>2-2</option>', page)
+    assert re.search(r'<option value="0-1" selected>1-3</option>', page)
+
+    visitor = client_for(None).get(f"/tournaments/{tid}").text  # read-only view
+    shown_results = re.findall(r'<td class="center">\s*([^<\s]+)\s*</td>', visitor)
+    assert shown_results == ["3-1", "2-2", "1-3"]
+
+    # Points were already Monrad: win 3, draw 2, loss 1
+    assert sorted(r.points for r in compute(tid).rows) == [1, 1, 2, 2, 3, 3]
+
+
+def test_other_formats_keep_chess_results():
+    organizer = make_user()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    page = client.get(f"/tournaments/{tid}").text
+    options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', page)
+    assert {label for value, label in options if value} == {"1-0", "½-½", "0-1"}

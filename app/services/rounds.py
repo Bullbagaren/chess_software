@@ -129,17 +129,21 @@ def pair_next_round(
         )
     elif fmt == TournamentFormat.SCHACKFYRAN:
         if not tournament.paired_rounds:
-            schackfyran.assign_tables(  # the table draw, once, before round 1
-                active,
-                boards_per_table=tournament.boards_per_table or len(active),
-                rounds=tournament.rounds,
-                rng=rng,
-            )
+            # The table draw, once, before round 1: onto the arbiter's hall layout if
+            # there is one (A has 5 boards, B has 6, ...), else equal tables
+            if tournament.table_layout:
+                sizing = {"table_layout": tournament.table_layout}
+            else:
+                sizing = {"boards_per_table": tournament.boards_per_table or len(active)}
+            schackfyran.assign_tables(active, rounds=tournament.rounds, rng=rng, **sizing)
         else:
             for p in active:  # late entries not seated yet (normally seated when added)
                 if p.table is None:
                     schackfyran.place_late_player(
-                        p, everyone, boards_per_table=tournament.boards_per_table
+                        p,
+                        everyone,
+                        boards_per_table=tournament.boards_per_table,
+                        table_boards=tournament.table_boards,
                     )
         pairings = schackfyran.pair_round(active, number, history)
     else:

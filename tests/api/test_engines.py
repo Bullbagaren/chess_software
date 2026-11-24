@@ -138,10 +138,11 @@ def test_remove_deletes_the_program():
 # ---------------------------------------------------------------- analysis page
 
 def test_analysis_page_shows_an_empty_board_without_a_game():
-    page = text(client_for(None).get("/analysis"))
+    visitor = client_for(None).get("/analysis", follow_redirects=False)
+    assert visitor.status_code == 303 and visitor.headers["location"] == "/login?next=/analysis"
+    page = text(client_for(make_user()).get("/analysis"))
     assert 'id="board"' in page and "Start position" in page
     assert "Load a game" in page and 'name="pgn"' in page
-    assert "Log in</a> to analyse with an engine." in page
 
 
 def test_engine_panel_states():

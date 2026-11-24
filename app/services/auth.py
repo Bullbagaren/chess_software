@@ -6,7 +6,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.models import Role, User
 from app.security import hash_password, verify_password
 
@@ -54,8 +53,9 @@ def admin_exists(db: Session) -> bool:
 
 
 def registration_open(db: Session) -> bool:
-    """Registration is always open while there is no admin, so the first admin can sign up."""
-    return settings.allow_registration or not admin_exists(db)
+    """There is no public sign-up: admins create accounts. The only exception is a brand-new
+    server without any admin, where the first admin account is set up on the website."""
+    return not admin_exists(db)
 
 
 def _validate(

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.models import User
 from app.services import auth as auth_service
 from app.templating import templates
@@ -90,11 +90,20 @@ def register(
 
 # ---------- Login / logout ----------
 
+def _setup_needed() -> bool:
+    """A brand-new server without an admin: offer to set up the first admin account."""
+    with SessionLocal() as db:
+        return auth_service.registration_open(db)
+
+
 def _render_login(request: Request, status_code: int = 200, **context) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "auth/login.html",
-        {"active_page": "login", "login_value": "", "error": None, "next": "/", **context},
+        {
+            "active_page": "login", "login_value": "", "error": None, "next": "/",
+            "setup_needed": _setup_needed(), **context,
+        },
         status_code=status_code,
     )
 
@@ -124,6 +133,8 @@ def login(
             error="Incorrect username/email or password.",
         )
     _log_in(request, user)
+    if user.must_change_password:  # password set by an admin: choose your own first
+        return RedirectResponse("/account/new-password", status_code=303)
     return RedirectResponse(_safe_next(next), status_code=303)
 
 

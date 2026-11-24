@@ -34,14 +34,15 @@
       </div>
 
     {% elif not registration_open %}
-      <h1>Registration is closed</h1>
-      <p class="subtle">New accounts on this server are created by the administrator. Ask them for an invite.</p>
-      <a class="btn btn-ghost" href="/">Back to dashboard</a>
+      <h1>No public sign-up</h1>
+      <p class="subtle">Accounts on this server are created by an administrator. Ask them if you need one.</p>
+      <a class="btn btn-ghost" href="/login">Go to log in</a>
 
     {% else %}
       <div class="auth-head">
-        <h1>Create account</h1>
-        <p class="subtle">Track your rating, analyze your games and join tournaments.</p>
+        <h1>Set up the first admin account</h1>
+        <p class="subtle">This server has no admin yet. The account you create here becomes the admin,
+          who then creates everyone else's accounts.</p>
       </div>
 
       {% if errors %}

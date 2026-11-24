@@ -76,6 +76,20 @@ def change_password(db: Session, user: User, *, current: str, new: str, confirm:
     if errors := _check_new_password(new, confirm):
         raise AccountError(errors)
     user.password_hash = hash_password(new)
+    user.must_change_password = False
+    db.commit()
+
+
+def choose_first_password(db: Session, user: User, *, new: str, confirm: str) -> None:
+    """After logging in with a password an admin set: the user picks their own."""
+    if errors := _check_new_password(new, confirm):
+        raise AccountError(errors)
+    if verify_password(user.password_hash, new):
+        raise AccountError(
+            {"new_password": "Choose a different password from the one you were given."}
+        )
+    user.password_hash = hash_password(new)
+    user.must_change_password = False
     db.commit()
 
 
@@ -101,9 +115,14 @@ def admin_create_user(
     except ValueError as exc:
         raise AccountError({"role": "Choose a role."}) from exc
     try:
-        return create_user(db, username=username, email=email, password=password, role=role_value)
+        user = create_user(
+            db, username=username, email=email, password=password, role=role_value
+        )
     except RegistrationError as exc:
         raise AccountError(exc.errors) from exc
+    user.must_change_password = True  # the admin chose it: the user picks their own
+    db.commit()
+    return user
 
 
 def set_role(db: Session, actor: User, target: User, role: str) -> None:
@@ -120,9 +139,11 @@ def set_role(db: Session, actor: User, target: User, role: str) -> None:
 
 
 def reset_password(db: Session, target: User, *, new: str, confirm: str) -> None:
+    """An admin sets a new password; the user must choose their own at the next login."""
     if errors := _check_new_password(new, confirm):
         raise AccountError(errors)
     target.password_hash = hash_password(new)
+    target.must_change_password = True
     db.commit()
 
 

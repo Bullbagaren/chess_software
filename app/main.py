@@ -5,11 +5,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.routes import account, admin, analysis, auth, health, pages, tournaments
+from app.auth_gate import LoginRequiredMiddleware
 from app.config import settings
 
 BASE_DIR = Path(__file__).resolve().parent
 
 app = FastAPI(title="Chess Software")
+
+# Only the login screen is visible until you log in (runs inside the session middleware,
+# which is added after it and therefore runs first)
+app.add_middleware(LoginRequiredMiddleware)
 
 # Signed session cookie that remembers who is logged in (14 days)
 app.add_middleware(

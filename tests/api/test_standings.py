@@ -5,7 +5,14 @@ import re
 from app.database import SessionLocal
 from app.models import Tournament
 from app.services import standings
-from tests.api.test_rounds import client_for, games, make_arbiter, make_tournament, pair
+from tests.api.test_rounds import (
+    client_for,
+    games,
+    make_arbiter,
+    make_tournament,
+    make_user,
+    pair,
+)
 
 
 def results(client, tid, number, values):
@@ -148,7 +155,8 @@ def test_schackfyran_results_are_shown_as_monrad_points():
     assert re.search(r'<option value="1/2-1/2" selected>2-2</option>', page)
     assert re.search(r'<option value="0-1" selected>1-3</option>', page)
 
-    visitor = client_for(None).get(f"/tournaments/{tid}").text  # read-only view
+    player = client_for(make_user())  # a player's read-only view
+    visitor = player.get(f"/tournaments/{tid}").text
     shown_results = re.findall(r'<td class="center">\s*([^<\s]+)\s*</td>', visitor)
     assert shown_results == ["3-1", "2-2", "1-3"]
 

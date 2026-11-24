@@ -24,6 +24,9 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default=Role.PLAYER)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Set when an admin chose the password (new account or reset): the user must pick
+    # their own password right after logging in
+    must_change_password: Mapped[bool] = mapped_column(default=False)
 
     # Linked chess accounts (all optional)
     fide_id: Mapped[str | None] = mapped_column(String(20))

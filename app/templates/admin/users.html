@@ -41,6 +41,7 @@
         <tr>
           <td>
             <strong>{{ u.username }}</strong>{% if me %} <span class="subtle small">(you)</span>{% endif %}
+            {% if u.must_change_password %}<span class="pending-badge" title="Hasn't chosen their own password yet">password not chosen yet</span>{% endif %}
             {% if u.full_name %}<div class="subtle small">{{ u.full_name }}</div>{% endif %}
           </td>
           <td class="subtle">{{ u.email }}</td>
@@ -107,7 +108,7 @@
         <label for="new-password">Password</label>
         <input id="new-password" name="password" type="password" required autocomplete="new-password">
         {% if errors.password %}<p class="field-error">{{ errors.password }}</p>
-        {% else %}<p class="field-hint">At least 8 characters. Tell the person, and ask them to change it on My account.</p>{% endif %}
+        {% else %}<p class="field-hint">At least 8 characters. Give it to the person — they must choose their own password the first time they log in.</p>{% endif %}
       </div>
       <div class="field{% if errors.role %} has-error{% endif %}">
         <label for="new-role">Role</label>

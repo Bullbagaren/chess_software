@@ -21,33 +21,33 @@
         <span class="brand-mark" aria-hidden="true">♞</span>
         <span>Chess Software</span>
       </a>
+      {% set signed_in = current_user and not current_user.must_change_password %}
+      {% if signed_in %}
       <nav class="nav" aria-label="Main">
         <a href="/" {% if active_page == "dashboard" %}aria-current="page"{% endif %}>Dashboard</a>
         <a href="/analysis" {% if active_page == "analysis" %}aria-current="page"{% endif %}>Analysis</a>
         <a href="/tournaments" {% if active_page == "tournaments" %}aria-current="page"{% endif %}>Tournaments</a>
         <a href="/stats" {% if active_page == "stats" %}aria-current="page"{% endif %}>Statistics</a>
-        {% if current_user and current_user.role == "admin" %}
+        {% if current_user.role == "admin" %}
         <a href="/admin" {% if active_page == "admin" %}aria-current="page"{% endif %}>Admin</a>
         {% endif %}
       </nav>
+      {% else %}
+      <span class="nav" aria-hidden="true"></span>
+      {% endif %}
       <div class="topbar-account">
         {% if current_user %}
+          {% if signed_in %}
           <a class="user-chip" href="/account" title="My account ({{ current_user.username }})"
              {% if active_page == "account" %}aria-current="page"{% endif %}>
             <span class="user-avatar" aria-hidden="true">{{ (current_user.full_name or current_user.username)[0] | upper }}</span>
             <span class="user-name">{{ current_user.full_name or current_user.username }}</span>
             {% if current_user.role != "player" %}<span class="role-badge role-{{ current_user.role }}">{{ current_user.role }}</span>{% endif %}
           </a>
+          {% endif %}
           <form method="post" action="/logout" class="inline-form">
             <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
           </form>
-        {% else %}
-          {% if active_page != "login" %}
-          <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
-          {% endif %}
-          {% if active_page != "register" %}
-          <a class="btn btn-primary btn-sm" href="/register">Create account</a>
-          {% endif %}
         {% endif %}
       </div>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">

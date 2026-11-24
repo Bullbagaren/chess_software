@@ -7,7 +7,7 @@
   <section class="card auth-card auth-card-narrow">
     <div class="auth-head">
       <h1>Log in</h1>
-      <p class="subtle">Welcome back. Log in to see your games, rating and tournaments.</p>
+      <p class="subtle">Log in to see tournaments, standings and your games.</p>
     </div>
 
     {% if error %}
@@ -31,7 +31,13 @@
       <button class="btn btn-primary btn-block" type="submit">Log in</button>
     </form>
 
-    <p class="auth-foot subtle">No account yet? <a class="link" href="/register">Create one</a></p>
+    {% if setup_needed %}
+    <p class="auth-foot subtle">
+      New server without an admin yet? <a class="link" href="/register">Set up the first admin account</a>
+    </p>
+    {% else %}
+    <p class="auth-foot subtle">Accounts are created by an administrator — ask them if you need one.</p>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

@@ -41,6 +41,39 @@ def account_page(request: Request, user: CurrentUser) -> HTMLResponse | Redirect
     return _render(request, user)
 
 
+@router.get("/new-password", response_class=HTMLResponse, response_model=None)
+def new_password_form(request: Request, user: CurrentUser) -> HTMLResponse | RedirectResponse:
+    """First login with an admin-set password: choose your own."""
+    if user is None:
+        return _login(request)
+    if not user.must_change_password:
+        return RedirectResponse("/", status_code=303)
+    return templates.TemplateResponse(
+        request, "account/new_password.html", {"active_page": "account", "errors": {}}
+    )
+
+
+@router.post("/new-password", response_class=HTMLResponse, response_model=None)
+def save_new_password(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    new_password: Annotated[str, Form()] = "",
+    confirm_password: Annotated[str, Form()] = "",
+) -> HTMLResponse | RedirectResponse:
+    if user is None:
+        return _login(request)
+    try:
+        accounts.choose_first_password(db, user, new=new_password, confirm=confirm_password)
+    except accounts.AccountError as exc:
+        return templates.TemplateResponse(
+            request, "account/new_password.html",
+            {"active_page": "account", "errors": exc.errors}, status_code=422,
+        )
+    request.session["flash"] = {"kind": "success", "text": "Your new password is saved. Welcome!"}
+    return RedirectResponse("/", status_code=303)
+
+
 @router.post("/profile", response_class=HTMLResponse, response_model=None)
 def save_profile(
     request: Request,

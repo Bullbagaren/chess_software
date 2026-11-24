@@ -14,6 +14,7 @@ from tests.api.test_rounds import (
     client_for,
     enter_all_results,
     games,
+    make_arbiter,
     make_tournament,
     make_user,
     pair,
@@ -53,7 +54,7 @@ def edit_form(tid) -> dict[str, str]:
 # ---------------------------------------------------------------- access
 
 def test_only_arbiters_see_and_open_the_modify_page():
-    organizer, other = make_user(), make_user()
+    organizer, other = make_arbiter(), make_user()
     tid = make_tournament(organizer, "round_robin", 4)
     org, oth = client_for(organizer), client_for(other)
     assert f'href="/tournaments/{tid}/edit"' in text(org.get(f"/tournaments/{tid}"))
@@ -68,7 +69,7 @@ def test_only_arbiters_see_and_open_the_modify_page():
 
 
 def test_upcoming_tournaments_cannot_be_modified():
-    organizer = make_user()
+    organizer = make_arbiter()
     with SessionLocal() as db:
         from app.services import auth, tournaments
         from app.services.tournaments import PlayerEntry
@@ -86,7 +87,7 @@ def test_upcoming_tournaments_cannot_be_modified():
 # ---------------------------------------------------------------- withdraw / reinstate
 
 def test_withdrawn_player_is_not_paired_round_robin_opponent_gets_bye():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -108,7 +109,7 @@ def test_withdrawn_player_is_not_paired_round_robin_opponent_gets_bye():
 
 
 def test_reinstated_player_is_paired_again():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 10, rounds="4", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -126,7 +127,7 @@ def test_reinstated_player_is_paired_again():
 
 
 def test_schackfyran_withdrawal_leaves_the_table_with_a_bye():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 10, rounds="4", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -140,7 +141,7 @@ def test_schackfyran_withdrawal_leaves_the_table_with_a_bye():
 # ---------------------------------------------------------------- editing
 
 def test_rename_and_change_team():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 10, rounds="4", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -157,7 +158,7 @@ def test_rename_and_change_team():
 
 
 def test_invalid_edits_save_nothing_and_keep_what_was_typed():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 10, rounds="4", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -173,7 +174,7 @@ def test_invalid_edits_save_nothing_and_keep_what_was_typed():
 
 
 def test_duplicate_name_in_same_team_rejected_different_team_allowed():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 10, rounds="4", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -195,7 +196,7 @@ def test_duplicate_name_in_same_team_rejected_different_team_allowed():
 # ---------------------------------------------------------------- late entries
 
 def test_schackfyran_late_entry_is_seated_and_paired_without_redrawing_tables():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 9, rounds="4", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -218,7 +219,7 @@ def test_schackfyran_late_entry_is_seated_and_paired_without_redrawing_tables():
 
 
 def test_late_entry_prefers_the_odd_table_and_warns_when_full():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 7, rounds="3", boards_per_table="2")
     client = client_for(organizer)
     pair(client, tid, 1)  # 7 players, 2 boards per table -> tables of 4 and 3
@@ -240,7 +241,7 @@ def test_late_entry_prefers_the_odd_table_and_warns_when_full():
 
 
 def test_round_robin_late_entry_only_before_round_one():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     r = client.post(f"/tournaments/{tid}/players/add", data={"name": "Early Bird"})
@@ -253,7 +254,7 @@ def test_round_robin_late_entry_only_before_round_one():
 
 
 def test_late_entry_validation():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 6, rounds="3", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -269,7 +270,7 @@ def test_late_entry_validation():
     not Path(settings.bbppairings_path).is_file(), reason="Swiss engine only in the Docker image"
 )
 def test_swiss_withdrawal_and_late_entry():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "swiss", 8, rounds="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -287,7 +288,7 @@ def test_swiss_withdrawal_and_late_entry():
 # ---------------------------------------------------------------- names: Schackfyran only
 
 def test_names_are_read_only_outside_schackfyran():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -316,7 +317,7 @@ def table_sizes(tid) -> dict[str, int]:
 
 
 def test_boards_can_differ_per_table():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 16, rounds="3", boards_per_table="4")
     client = client_for(organizer)
     pair(client, tid, 1)  # 16 players, 4 boards -> tables A and B with 8 each
@@ -341,7 +342,7 @@ def test_boards_can_differ_per_table():
 
 
 def test_fewer_boards_than_needed_gives_a_warning():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 16, rounds="3", boards_per_table="4")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -352,7 +353,7 @@ def test_fewer_boards_than_needed_gives_a_warning():
 
 
 def test_invalid_board_numbers_save_nothing():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 16, rounds="3", boards_per_table="4")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -364,7 +365,7 @@ def test_invalid_board_numbers_save_nothing():
 
 
 def test_default_boards_before_round_one_is_used_for_the_draw():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 12, rounds="3", boards_per_table="6")
     client = client_for(organizer)
     page = text(client.get(f"/tournaments/{tid}/edit"))
@@ -375,7 +376,7 @@ def test_default_boards_before_round_one_is_used_for_the_draw():
 
 
 def test_tables_section_only_for_schackfyran():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -403,7 +404,7 @@ def create_schackfyran(client, n: int, layout: list[tuple[str, str]], boards="5"
 
 
 def test_create_with_hall_layout_and_draw_uses_it():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     r = create_schackfyran(client, 30, [("a", "5"), ("B", "6"), ("C", "4")])
     tid = int(r.headers["location"].rsplit("/", 1)[1])
@@ -418,7 +419,7 @@ def test_create_with_hall_layout_and_draw_uses_it():
 
 
 def test_create_rejects_a_hall_that_is_too_small():
-    client = client_for(make_user())
+    client = client_for(make_arbiter())
     r = create_schackfyran(client, 30, [("A", "5"), ("B", "6")])
     assert r.status_code == 422
     assert "30 players need 15 boards, but the tables have 11." in text(r)
@@ -426,7 +427,7 @@ def test_create_rejects_a_hall_that_is_too_small():
 
 
 def test_numbered_tables_work_too():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     r = create_schackfyran(client, 20, [("1", "5"), ("2", "5")])
     tid = int(r.headers["location"].rsplit("/", 1)[1])
@@ -435,7 +436,7 @@ def test_numbered_tables_work_too():
 
 
 def test_hall_layout_can_be_changed_on_the_modify_page_before_round_one():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     r = create_schackfyran(client, 24, [])
     tid = int(r.headers["location"].rsplit("/", 1)[1])
@@ -456,7 +457,7 @@ def test_hall_layout_can_be_changed_on_the_modify_page_before_round_one():
 
 
 def test_layout_errors_save_nothing():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     r = create_schackfyran(client, 20, [("A", "6"), ("B", "6")])
     tid = int(r.headers["location"].rsplit("/", 1)[1])
@@ -473,7 +474,7 @@ def test_layout_errors_save_nothing():
 
 
 def test_empty_layout_means_equal_tables_from_the_default():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     r = create_schackfyran(client, 20, [("A", "6"), ("B", "6")])
     tid = int(r.headers["location"].rsplit("/", 1)[1])
@@ -484,7 +485,7 @@ def test_empty_layout_means_equal_tables_from_the_default():
 
 
 def test_upcoming_tournament_becomes_ongoing_on_its_start_date():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     r = create_schackfyran(client, 10, [], start=date.today() + timedelta(days=3))
     tid = int(r.headers["location"].rsplit("/", 1)[1])

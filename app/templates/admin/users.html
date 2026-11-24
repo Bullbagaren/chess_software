@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% import "admin/_tabs.html" as admin %}
+
+{% block title %}Users · Admin · Chess Software{% endblock %}
+
+{% block content %}
+{{ admin.admin_tabs("users") }}
+
+<section class="page-head">
+  <div>
+    <h1>User accounts</h1>
+    <p class="subtle">Create accounts, change roles, set new passwords and remove accounts.</p>
+  </div>
+</section>
+
+<section class="card role-legend" aria-label="Roles">
+  {% for role in roles %}
+  <div><span class="role-badge role-{{ role.value }}">{{ role.value }}</span>
+    <span class="subtle small">{{ role_descriptions[role] }}</span></div>
+  {% endfor %}
+</section>
+
+<section class="card table-card" aria-labelledby="users-title">
+  <div class="card-head padded">
+    <h2 id="users-title">Accounts <span class="count">{{ users | length }}</span></h2>
+  </div>
+  <div class="table-scroll">
+    <table class="table users-table">
+      <thead>
+        <tr>
+          <th scope="col">User</th>
+          <th scope="col">Email</th>
+          <th scope="col">Role</th>
+          <th scope="col">Since</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        {% set me = u.id == current_user.id %}
+        <tr>
+          <td>
+            <strong>{{ u.username }}</strong>{% if me %} <span class="subtle small">(you)</span>{% endif %}
+            {% if u.full_name %}<div class="subtle small">{{ u.full_name }}</div>{% endif %}
+          </td>
+          <td class="subtle">{{ u.email }}</td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.id }}/role" class="role-form">
+              <select name="role" aria-label="Role of {{ u.username }}" {% if me %}disabled title="You can't change your own role"{% endif %}>
+                {% for role in roles %}
+                <option value="{{ role.value }}" {% if u.role == role.value %}selected{% endif %}>{{ role.value | capitalize }}</option>
+                {% endfor %}
+              </select>
+              {% if not me %}<button class="btn btn-ghost btn-sm" type="submit">Save</button>{% endif %}
+            </form>
+          </td>
+          <td class="nowrap subtle">{{ u.created_at | date if u.created_at else "—" }}</td>
+          <td class="col-action">
+            <div class="user-actions">
+            <details class="password-reset">
+              <summary class="btn btn-ghost btn-sm">New password</summary>
+              <form method="post" action="/admin/users/{{ u.id }}/password" class="reset-form">
+                <input name="new_password" type="password" autocomplete="new-password" minlength="8" required
+                       placeholder="New password" aria-label="New password for {{ u.username }}">
+                <input name="confirm_password" type="password" autocomplete="new-password" minlength="8" required
+                       placeholder="Repeat" aria-label="Repeat new password for {{ u.username }}">
+                <button class="btn btn-primary btn-sm" type="submit">Set</button>
+              </form>
+            </details>
+            {% if not me %}
+            <form method="post" action="/admin/users/{{ u.id }}/delete" class="inline-form"
+                  data-confirm="Remove the account {{ u.username }}? Tournaments and engines they created stay.">
+              <button class="btn btn-danger btn-sm" type="submit">Remove</button>
+            </form>
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% if row_errors.get(u.id) %}
+        <tr class="row-error"><td colspan="5"><p class="field-error" role="alert">{{ u.username }}: {{ row_errors[u.id] }}</p></td></tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card" id="create" aria-labelledby="create-title">
+  <h2 id="create-title" class="section-title">Create an account</h2>
+  {% if errors %}<div class="form-alert" role="alert">Please fix the highlighted fields.</div>{% endif %}
+  <form method="post" action="/admin/users" class="form create-user-form">
+    <div class="field-row">
+      <div class="field{% if errors.username %} has-error{% endif %}">
+        <label for="new-username">Username</label>
+        <input id="new-username" name="username" required autocomplete="off" value="{{ values.username or '' }}">
+        {% if errors.username %}<p class="field-error">{{ errors.username }}</p>
+        {% else %}<p class="field-hint">3–30 characters: letters, numbers, - and _</p>{% endif %}
+      </div>
+      <div class="field{% if errors.email %} has-error{% endif %}">
+        <label for="new-email">Email</label>
+        <input id="new-email" name="email" type="email" required autocomplete="off" value="{{ values.email or '' }}">
+        {% if errors.email %}<p class="field-error">{{ errors.email }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field{% if errors.password %} has-error{% endif %}">
+        <label for="new-password">Password</label>
+        <input id="new-password" name="password" type="password" required autocomplete="new-password">
+        {% if errors.password %}<p class="field-error">{{ errors.password }}</p>
+        {% else %}<p class="field-hint">At least 8 characters. Tell the person, and ask them to change it on My account.</p>{% endif %}
+      </div>
+      <div class="field{% if errors.role %} has-error{% endif %}">
+        <label for="new-role">Role</label>
+        <select id="new-role" name="role">
+          {% for role in roles %}
+          <option value="{{ role.value }}" {% if values.role == role.value %}selected{% endif %}>{{ role.value | capitalize }}</option>
+          {% endfor %}
+        </select>
+        {% if errors.role %}<p class="field-error">{{ errors.role }}</p>{% endif %}
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Create account</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+</script>
+{% endblock %}

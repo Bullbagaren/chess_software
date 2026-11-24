@@ -31,12 +31,10 @@ FROM python:3.12-slim-trixie AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    STOCKFISH_PATH=/usr/games/stockfish
+    DATA_DIR=/app/data
 
-# Stockfish engine for server-side analysis
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends stockfish \
-    && rm -rf /var/lib/apt/lists/*
+# No chess engine is shipped: admins upload engines (e.g. Stockfish) on Admin → Engines.
+# They are stored in the data volume, /app/data/engines.
 
 # Swiss pairing engine (see stage 2) + its license
 COPY --from=pairing-engine /bbp/bbpPairings.exe /usr/local/bin/bbpPairings

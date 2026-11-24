@@ -15,7 +15,6 @@ services:
         required: false
     environment:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/chess.db}
-      STOCKFISH_PATH: /usr/games/stockfish
     volumes:
       - chess-data:/app/data
 

@@ -5,7 +5,7 @@ import re
 from app.database import SessionLocal
 from app.models import Tournament
 from app.services import standings
-from tests.api.test_rounds import client_for, games, make_tournament, make_user, pair
+from tests.api.test_rounds import client_for, games, make_arbiter, make_tournament, pair
 
 
 def results(client, tid, number, values):
@@ -29,7 +29,7 @@ def test_format_points():
 
 
 def test_players_list_before_round_one_scoreboard_after():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     page = client.get(f"/tournaments/{tid}").text
@@ -42,7 +42,7 @@ def test_players_list_before_round_one_scoreboard_after():
 
 
 def test_round_robin_points_ranks_and_sonneborn_berger():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     for n, values in ((1, ["1-0", "1/2-1/2"]), (2, ["0-1", "1-0"]), (3, ["1-0", "0-1"])):
@@ -77,7 +77,7 @@ def test_round_robin_points_ranks_and_sonneborn_berger():
 
 
 def test_shared_ranks_for_equal_scores():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -86,7 +86,7 @@ def test_shared_ranks_for_equal_scores():
 
 
 def test_pending_games_give_no_points():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -99,7 +99,7 @@ def test_pending_games_give_no_points():
 
 
 def test_schackfyran_uses_monrad_points_and_team_standings():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 10, rounds="3", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -117,7 +117,7 @@ def test_schackfyran_uses_monrad_points_and_team_standings():
 
 
 def test_byes_score_by_format():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 5)  # odd: someone gets a bye
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -129,7 +129,7 @@ def test_byes_score_by_format():
 
 
 def test_schackfyran_results_are_shown_as_monrad_points():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 6, rounds="3", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -157,7 +157,7 @@ def test_schackfyran_results_are_shown_as_monrad_points():
 
 
 def test_other_formats_keep_chess_results():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -171,7 +171,7 @@ def test_schackfyran_standings_are_unique_monrad_positions_per_table():
     from app.services.pairing import schackfyran as sf
     from app.services.tournaments import get_tournament
 
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 16, rounds="4", boards_per_table="4")
     client = client_for(organizer)
     pair(client, tid, 1)  # two tables of 8

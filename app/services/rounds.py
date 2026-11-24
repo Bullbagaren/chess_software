@@ -4,7 +4,7 @@ import random
 
 from sqlalchemy.orm import Session
 
-from app.models import Game, Role, Round, Tournament, TournamentFormat, TournamentStatus, User
+from app.models import Game, Round, Tournament, TournamentFormat, TournamentStatus, User
 from app.services.pairing import (
     History,
     Pairing,
@@ -14,6 +14,7 @@ from app.services.pairing import (
     schackfyran,
     swiss,
 )
+from app.services.permissions import can_manage_tournaments
 
 # Accepted spellings -> stored value. Forms send the ASCII "1/2-1/2" for a draw so a
 # wrongly encoded "½" can never break saving.
@@ -34,10 +35,9 @@ class MissingResults(Exception):
 
 
 def can_arbitrate(user: User | None, tournament: Tournament) -> bool:
-    """Admins, arbiters and the tournament's organizer may pair rounds and enter results."""
-    if user is None:
-        return False
-    return user.role in (Role.ADMIN, Role.ARBITER) or tournament.created_by_id == user.id
+    """Admins and arbiters may pair rounds, enter results and modify tournaments.
+    (Creating a tournament no longer makes a player its arbiter.)"""
+    return can_manage_tournaments(user)
 
 
 def build_history(tournament: Tournament, *, missing_as_unknown: bool) -> History:

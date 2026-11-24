@@ -1,4 +1,5 @@
 # Import every model here so Alembic can see all tables
+from app.models.engine import Engine
 from app.models.round import Game, Round
 from app.models.tournament import (
     Tournament,
@@ -10,6 +11,7 @@ from app.models.tournament import (
 from app.models.user import Role, User
 
 __all__ = [
+    "Engine",
     "Game",
     "Role",
     "Round",

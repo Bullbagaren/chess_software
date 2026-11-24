@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% import "admin/_tabs.html" as admin %}
+
+{% block title %}Engines · Admin · Chess Software{% endblock %}
+
+{% block content %}
+{{ admin.admin_tabs("engines") }}
+
+<section class="page-head">
+  <div>
+    <h1>Chess engines</h1>
+    <p class="subtle">
+      Engines that players can choose on the Analysis page. Only admins can add or remove them.
+    </p>
+  </div>
+</section>
+
+<section class="card table-card" aria-labelledby="installed-title">
+  <div class="card-head padded">
+    <h2 id="installed-title">Installed <span class="count">{{ engines | length }}</span></h2>
+  </div>
+  {% if engines %}
+  <div class="table-scroll">
+    <table class="table">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Reports itself as</th>
+          <th scope="col" class="num">Size</th>
+          <th scope="col">Added</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in engines %}
+        <tr>
+          <td><strong>{{ e.name }}</strong></td>
+          <td class="subtle">{{ e.uci_name or "—" }}{% if e.uci_author %} <span class="small">by {{ e.uci_author }}</span>{% endif %}</td>
+          <td class="num nowrap">{{ "%.1f" | format(e.size_bytes / 1048576) }} MB</td>
+          <td class="nowrap subtle">{{ e.created_at | date if e.created_at else "" }}</td>
+          <td class="col-action">
+            <form method="post" action="/admin/engines/{{ e.id }}/delete" class="inline-form"
+                  data-confirm="Remove {{ e.name }}? Players can no longer use it.">
+              <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state compact padded-x">
+    <p class="subtle">No engines yet. Upload one below — players can't run engine analysis until you do.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card" id="upload" aria-labelledby="upload-title">
+  <div class="card-head">
+    <h2 id="upload-title">Upload an engine</h2>
+  </div>
+  <div class="upload-help subtle small">
+    <p>
+      Any engine that speaks the <strong>UCI</strong> protocol works, e.g. Stockfish. This server runs
+      <strong>Linux x86-64</strong>, so upload the Linux build. You can upload the program itself or the
+      <code>.zip</code> / <code>.tar</code> archive you downloaded — the program inside is found automatically.
+    </p>
+    <p>The engine is started once to check that it works before it is accepted. Only upload engines from sources you trust: the server runs them.</p>
+  </div>
+
+  {% if error %}<div class="form-alert" role="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="/admin/engines" enctype="multipart/form-data" class="form upload-form">
+    <div class="field">
+      <label for="engine-file">Engine file</label>
+      <input id="engine-file" name="file" type="file" required class="file-input">
+      <p class="field-hint">At most {{ max_mb }} MB.</p>
+    </div>
+    <div class="field">
+      <label for="engine-name">Name shown to players <span class="optional">optional</span></label>
+      <input id="engine-name" name="name" maxlength="100" value="{{ name_value }}"
+             placeholder="Leave empty to use the name the engine reports">
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit" id="upload-btn">Upload and check</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+  // Large engines take a moment to upload and check
+  document.querySelector(".upload-form")?.addEventListener("submit", () => {
+    const btn = document.getElementById("upload-btn");
+    btn.disabled = true;
+    btn.textContent = "Uploading and checking…";
+  });
+</script>
+{% endblock %}

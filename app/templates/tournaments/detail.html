@@ -282,4 +282,24 @@
     </table>
   </div>
 </section>
+
+{% if can_manage_tournaments(current_user) %}
+<section class="card danger-zone" aria-labelledby="remove-title">
+  <div>
+    <h2 id="remove-title">Remove tournament</h2>
+    <p class="subtle small">Deletes {{ t.name }} with all its players, rounds and results. This can't be undone.</p>
+  </div>
+  <form method="post" action="/tournaments/{{ t.id }}/delete" class="inline-form"
+        data-confirm="Remove {{ t.name }} with all its players, rounds and results? This can't be undone.">
+    <button class="btn btn-danger" type="submit">Remove tournament</button>
+  </form>
+</section>
+<script>
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (e) => {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+</script>
+{% endif %}
 {% endblock %}

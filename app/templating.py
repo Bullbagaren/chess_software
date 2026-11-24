@@ -9,6 +9,11 @@ from fastapi.templating import Jinja2Templates
 
 from app.database import SessionLocal
 from app.models import User
+from app.services.permissions import (
+    can_manage_engines,
+    can_manage_tournaments,
+    can_manage_users,
+)
 from app.services.rounds import can_arbitrate
 from app.services.standings import format_points
 
@@ -65,3 +70,6 @@ templates.env.filters["date"] = _format_date
 templates.env.filters["points"] = format_points
 templates.env.globals["static_url"] = static_url
 templates.env.globals["can_arbitrate"] = can_arbitrate
+templates.env.globals["can_manage_tournaments"] = can_manage_tournaments
+templates.env.globals["can_manage_users"] = can_manage_users
+templates.env.globals["can_manage_engines"] = can_manage_engines

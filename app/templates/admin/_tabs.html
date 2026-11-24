@@ -1,0 +1,7 @@
+{# Tabs shared by the admin pages. `current` is "users" or "engines". #}
+{% macro admin_tabs(current) %}
+<nav class="admin-tabs" aria-label="Admin sections">
+  <a href="/admin/users" {% if current == "users" %}aria-current="page"{% endif %}>Users</a>
+  <a href="/admin/engines" {% if current == "engines" %}aria-current="page"{% endif %}>Engines</a>
+</nav>
+{% endmacro %}

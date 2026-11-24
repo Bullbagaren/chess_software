@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}My account · Chess Software{% endblock %}
+
+{% macro field(name, label, value, type="text", hint=None, autocomplete=None, required=False) %}
+<div class="field{% if errors.get(name) %} has-error{% endif %}">
+  <label for="{{ name }}">{{ label }}{% if not required %} <span class="optional">optional</span>{% endif %}</label>
+  <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
+         {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}{% if required %} required{% endif %}
+         {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+  {% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>
+  {% elif hint %}<p class="field-hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>My account</h1>
+    <p class="subtle">Your details and password.</p>
+  </div>
+</section>
+
+<div class="account-grid">
+  <section class="card account-summary" aria-label="Account">
+    <span class="account-avatar" aria-hidden="true">{{ (user.full_name or user.username)[0] | upper }}</span>
+    <div>
+      <p class="account-name">{{ user.full_name or user.username }}</p>
+      <p class="subtle small">@{{ user.username }}</p>
+    </div>
+    <dl class="account-facts">
+      <dt>Role</dt>
+      <dd><span class="role-badge role-{{ user.role }}">{{ user.role }}</span>
+        <span class="subtle small">{{ role_description }}</span></dd>
+      <dt>Member since</dt>
+      <dd>{{ user.created_at | date if user.created_at else "—" }}</dd>
+    </dl>
+  </section>
+
+  <div class="account-forms">
+    <section class="card" aria-labelledby="details-title">
+      <h2 id="details-title">Details</h2>
+      <form method="post" action="/account/profile" class="form account-form">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" value="{{ user.username }}" disabled aria-describedby="username-hint">
+          <p class="field-hint" id="username-hint">Used to log in. It can't be changed.</p>
+        </div>
+        {{ field("full_name", "Full name", values.get("full_name", user.full_name), autocomplete="name",
+                 hint="Shown instead of your username where your name appears.") }}
+        {{ field("email", "Email", values.get("email", user.email), type="email", autocomplete="email", required=True) }}
+
+        <fieldset class="form-section">
+          <legend>Chess accounts</legend>
+          <p class="subtle small">Used to fetch your games and rating history.</p>
+          <div class="field-row three">
+            {{ field("lichess_username", "Lichess", values.get("lichess_username", user.lichess_username)) }}
+            {{ field("chesscom_username", "Chess.com", values.get("chesscom_username", user.chesscom_username)) }}
+            {{ field("fide_id", "FIDE ID", values.get("fide_id", user.fide_id)) }}
+          </div>
+        </fieldset>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Save details</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="password-title">
+      <h2 id="password-title">Change password</h2>
+      <form method="post" action="/account/password" class="form account-form">
+        {{ field("current_password", "Current password", "", type="password", autocomplete="current-password", required=True) }}
+        <div class="field-row">
+          {{ field("new_password", "New password", "", type="password", autocomplete="new-password", required=True,
+                   hint="At least 8 characters.") }}
+          {{ field("confirm_password", "Repeat new password", "", type="password", autocomplete="new-password", required=True) }}
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Change password</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

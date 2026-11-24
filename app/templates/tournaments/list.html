@@ -25,9 +25,11 @@
     <h1>Tournaments</h1>
     <p class="subtle">Create round robin, Swiss or knockout tournaments and follow them round by round.</p>
   </div>
+  {% if can_manage_tournaments(current_user) %}
   <a class="btn btn-primary" href="/tournaments/new">
     <span aria-hidden="true">+</span> Create tournament
   </a>
+  {% endif %}
 </section>
 
 {% set ongoing = groups["ongoing"] %}
@@ -39,7 +41,9 @@
   <div class="empty-state">
     <p class="empty-title">No tournaments yet</p>
     <p class="subtle">Create your first tournament and add the players.</p>
+    {% if can_manage_tournaments(current_user) %}
     <a class="btn btn-primary btn-sm" href="/tournaments/new">Create tournament</a>
+    {% endif %}
   </div>
 </section>
 {% endif %}

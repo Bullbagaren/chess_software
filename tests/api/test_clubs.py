@@ -4,7 +4,7 @@ import html
 from datetime import date
 
 from tests.api.test_modify import players_of
-from tests.api.test_rounds import client_for, make_tournament, make_user, pair
+from tests.api.test_rounds import client_for, make_arbiter, make_tournament, pair
 
 
 def text(response) -> str:
@@ -27,7 +27,7 @@ def create(client, fmt: str, players: list[tuple[str, str]], **extra) -> int:
 
 
 def test_create_form_has_a_club_column_for_individual_formats():
-    client = client_for(make_user())
+    client = client_for(make_arbiter())
     page = text(client.get("/tournaments/new"))  # Swiss is preselected
     assert 'id="team-col-label">Club<' in page
     assert 'placeholder="Club (optional)"' in page
@@ -35,7 +35,7 @@ def test_create_form_has_a_club_column_for_individual_formats():
 
 
 def test_club_is_optional_and_shown_for_swiss_round_robin_and_knockout():
-    client = client_for(make_user())
+    client = client_for(make_arbiter())
     for fmt, extra in (("swiss", {"rounds": "3"}), ("round_robin", {}), ("knockout", {})):
         tid = create(
             client, fmt,
@@ -51,7 +51,7 @@ def test_club_is_optional_and_shown_for_swiss_round_robin_and_knockout():
 
 
 def test_club_appears_on_the_scoreboard_and_games():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     tid = create(client, "round_robin", [("Anna", "SK Rockaden"), ("Erik", "Lunds ASK")])
     pair(client, tid, 1)
@@ -62,7 +62,7 @@ def test_club_appears_on_the_scoreboard_and_games():
 
 
 def test_club_can_be_edited_on_the_modify_page_in_every_format():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     tid = make_tournament(organizer, "round_robin", 4)
     pair(client, tid, 1)
@@ -76,7 +76,7 @@ def test_club_can_be_edited_on_the_modify_page_in_every_format():
 
 
 def test_schackfyran_still_says_team_and_requires_it():
-    organizer = make_user()
+    organizer = make_arbiter()
     client = client_for(organizer)
     tid = make_tournament(organizer, "schackfyran", 6, rounds="3", boards_per_table="5")
     page = text(client.get(f"/tournaments/{tid}"))

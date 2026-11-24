@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+
+{% block title %}{% if has_game %}{{ game.white.name }} – {{ game.black.name }} · {% endif %}Analysis · Chess Software{% endblock %}
+
+{% macro load_form(rows=6) %}
+<form method="post" action="/analysis" class="pgn-form">
+  <div class="field{% if error %} has-error{% endif %}">
+    <label for="pgn">Game in PGN format</label>
+    <textarea id="pgn" name="pgn" rows="{{ rows }}" spellcheck="false"
+              placeholder='[White "Anna Berg"]&#10;[Black "Erik Lund"]&#10;&#10;1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ...'>{{ pgn }}</textarea>
+    {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  </div>
+  <div class="pgn-actions">
+    <label class="btn btn-ghost btn-sm file-btn">
+      <input type="file" accept=".pgn,text/plain" class="visually-hidden pgn-file">
+      Choose .pgn file
+    </label>
+    <a class="link small" href="/analysis?example=1">Try an example game</a>
+    <button class="btn btn-primary btn-sm" type="submit">Load game</button>
+  </div>
+</form>
+{% endmacro %}
+
+{% macro player_bar(p, color, score) %}
+<div class="player-bar" data-color="{{ color }}">
+  <span class="player-dot player-dot-{{ color }}" aria-hidden="true"></span>
+  <span class="player-name">
+    {% if p.title %}<span class="player-title">{{ p.title }}</span>{% endif %}
+    {{ p.name }}
+  </span>
+  {% if p.rating %}<span class="player-rating">{{ p.rating }}</span>{% endif %}
+  {% if score %}<span class="player-score" title="Result">{{ score }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro line_panel() %}
+<section class="line-panel" id="line-panel" hidden aria-labelledby="line-title">
+  <div class="line-head">
+    <h2 id="line-title" class="line-title">Your line</h2>
+    <span class="subtle small" id="line-origin"></span>
+    <button type="button" class="btn btn-ghost btn-sm" id="line-clear">Clear</button>
+  </div>
+  <div class="line-moves" id="line-moves" aria-label="Moves in your line"></div>
+</section>
+{% endmacro %}
+
+{% block content %}
+{% set scores = {"1-0": ("1", "0"), "0-1": ("0", "1"), "1/2-1/2": ("½", "½")}.get(game.result, ("", "")) %}
+<section class="analysis" aria-label="Analysis board">
+  <div class="board-column">
+    <div class="board-wrap" id="board-wrap">
+      {{ player_bar(game.black, "black", scores[1]) }}
+      <div class="board-row" id="board-row">
+        <div class="eval-bar" id="eval-bar" hidden aria-hidden="true">
+          <div class="eval-fill" id="eval-fill"></div>
+        </div>
+        <div class="board" id="board" role="img" aria-label="Chess board"></div>
+        <div class="promotion" id="promotion" hidden role="dialog" aria-label="Promote to"></div>
+      </div>
+      {{ player_bar(game.white, "white", scores[0]) }}
+    </div>
+
+    <div class="board-controls" role="group" aria-label="Move navigation">
+      <button type="button" class="nav-btn" data-nav="first" aria-label="Start position" title="Start (Home)">⏮&#xFE0E;</button>
+      <button type="button" class="nav-btn" data-nav="prev" aria-label="Previous move" title="Previous (←)">◀&#xFE0E;</button>
+      <button type="button" class="nav-btn" data-nav="next" aria-label="Next move" title="Next (→)">▶&#xFE0E;</button>
+      <button type="button" class="nav-btn" data-nav="last" aria-label="Last move" title="End (End)">⏭&#xFE0E;</button>
+      <button type="button" class="nav-btn nav-flip" data-nav="flip" aria-label="Flip board" title="Flip board (F)">⇅&#xFE0E;</button>
+    </div>
+    <p class="visually-hidden" aria-live="polite" id="move-announcer"></p>
+    <p class="board-hint subtle small">Drag a piece, or click it and then its square, to try your own moves.</p>
+    <div class="board-resizer" id="board-resizer" role="separator" aria-orientation="vertical"
+         aria-label="Board size — drag, or use the arrow keys" tabindex="0"
+         title="Drag to resize the board (double-click to reset)"></div>
+  </div>
+
+  <aside class="moves-panel card" aria-labelledby="game-title">
+    <header class="game-head">
+      {% if has_game %}
+      <h1 id="game-title" class="game-title">
+        <span>{{ game.white.name }}</span>
+        <span class="vs">–</span>
+        <span>{{ game.black.name }}</span>
+      </h1>
+      <ul class="t-meta">
+        {% if game.event %}<li>{{ game.event }}</li>{% endif %}
+        {% if game.round %}<li>Round {{ game.round }}</li>{% endif %}
+        {% if game.date %}<li>{{ game.date }}</li>{% endif %}
+      </ul>
+      {% if game.opening %}<p class="subtle small">{{ game.opening }}</p>{% endif %}
+      {% else %}
+      <h1 id="game-title" class="game-title">Analysis</h1>
+      <p class="subtle small">Start position. Load a game below, or let an engine analyse.</p>
+      {% endif %}
+    </header>
+
+    {# ---------- Engine ---------- #}
+    <section class="engine-panel" aria-labelledby="engine-title">
+      <div class="engine-head">
+        <h2 id="engine-title">Engine</h2>
+        {% if is_admin %}<a class="link small" href="/admin/engines">Manage engines</a>{% endif %}
+      </div>
+      {% if not can_use_engine %}
+        <p class="subtle small"><a class="link" href="/login?next=/analysis">Log in</a> to analyse with an engine.</p>
+      {% elif not engines %}
+        <p class="subtle small">
+          No engines installed yet.
+          {% if is_admin %}<a class="link" href="/admin/engines">Upload one</a>.{% else %}An admin can upload one.{% endif %}
+        </p>
+      {% else %}
+        <div class="engine-controls">
+          <select id="engine-select" class="engine-select" aria-label="Engine">
+            {% for e in engines %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}
+          </select>
+          <select id="engine-time" aria-label="Thinking time per position">
+            <option value="1">1 s</option>
+            <option value="3" selected>3 s</option>
+            <option value="10">10 s</option>
+          </select>
+          <select id="engine-lines" aria-label="Number of lines">
+            <option value="1" selected>1 line</option>
+            <option value="2">2 lines</option>
+            <option value="3">3 lines</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" id="engine-toggle" aria-pressed="false">Analyze</button>
+        </div>
+        <div class="engine-output" id="engine-output" aria-live="polite"></div>
+      {% endif %}
+    </section>
+
+    {# ---------- Moves ---------- #}
+    {% if has_game %}
+    <div class="move-list" id="move-list" tabindex="0" aria-label="Moves">
+      <ol class="moves">
+        {% for row in game.move_rows() %}
+        <li class="move-row">
+          <span class="move-no">{{ row.number }}.</span>
+          {% for p in (row.white, row.black) %}
+            {% if p %}
+            <button type="button" class="move" data-ply="{{ p.ply }}"
+                    aria-label="{{ row.number }}{{ '.' if p.color == 'w' else '…' }} {{ p.san }}">{{ p.san }}</button>
+            {% else %}
+            <span class="move move-empty" aria-hidden="true">{{ "…" if loop.first else "" }}</span>
+            {% endif %}
+          {% endfor %}
+          {% for p in row.comments %}
+          <p class="move-comment">{{ p.comment }}</p>
+          {% endfor %}
+        </li>
+        {% endfor %}
+      </ol>
+      <p class="game-result">
+        <strong>{{ game.result if game.result != "1/2-1/2" else "½–½" }}</strong>
+        {% if game.termination %}<span class="subtle">· {{ game.termination }}</span>{% endif %}
+      </p>
+    </div>
+    <p class="move-counter subtle small" id="move-counter"></p>
+    {{ line_panel() }}
+    {% if game.games_in_file > 1 %}
+      <p class="subtle small">The PGN contains {{ game.games_in_file }} games — showing the first.</p>
+    {% endif %}
+    <details class="load-other">
+      <summary class="link small">Load another game</summary>
+      {{ load_form() }}
+    </details>
+    {% else %}
+    <p class="move-counter visually-hidden" id="move-counter"></p>
+    {{ line_panel() }}
+    <section class="load-section" aria-labelledby="load-title">
+      <h2 id="load-title" class="load-title">Load a game</h2>
+      {{ load_form(rows=7) }}
+    </section>
+    {% endif %}
+  </aside>
+</section>
+
+<script id="game-data" type="application/json">{{ game.to_json() | tojson }}</script>
+<script id="piece-data" type="application/json">{{ pieces | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/analysis-board.js') }}" defer></script>
+{% endblock %}

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api.routes import auth, health, pages, tournaments
+from app.api.routes import account, admin, analysis, auth, health, pages, tournaments
 from app.config import settings
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -26,3 +26,6 @@ app.include_router(health.router)
 app.include_router(pages.router)
 app.include_router(auth.router)
 app.include_router(tournaments.router)
+app.include_router(analysis.router)
+app.include_router(admin.router)
+app.include_router(account.router)

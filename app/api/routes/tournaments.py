@@ -13,9 +13,18 @@ from app.services import standings
 from app.services import tournament_players as players_service
 from app.services import tournaments as service
 from app.services.pairing import PairingError, swiss
+from app.services.permissions import can_manage_tournaments
 from app.templating import templates
 
 router = APIRouter(prefix="/tournaments", include_in_schema=False)
+
+
+def _require_tournament_manager(user) -> None:
+    """Only admins and arbiters may create or change tournaments."""
+    if not can_manage_tournaments(user):
+        raise HTTPException(
+            status_code=403, detail="Only admins and arbiters can create or change tournaments."
+        )
 
 
 def _login_redirect(request: Request) -> RedirectResponse:
@@ -54,6 +63,7 @@ def _render_form(request: Request, status_code: int = 200, **context) -> HTMLRes
 def new_tournament_form(request: Request, user: CurrentUser) -> HTMLResponse | RedirectResponse:
     if user is None:
         return _login_redirect(request)
+    _require_tournament_manager(user)
     return _render_form(request)
 
 
@@ -73,6 +83,7 @@ async def create_tournament(
 ) -> HTMLResponse | RedirectResponse:
     if user is None:
         return _login_redirect(request)
+    _require_tournament_manager(user)
 
     try:
         form = await request.form(max_fields=MAX_FORM_FIELDS)
@@ -173,7 +184,7 @@ async def pair_round(
         return _login_redirect(request)
     tournament = await run_in_threadpool(_get_or_404, db, tournament_id)
     if not rounds_service.can_arbitrate(user, tournament):
-        raise HTTPException(status_code=403, detail="Only the organizer or an arbiter can pair.")
+        raise HTTPException(status_code=403, detail="Only admins and arbiters can pair rounds.")
 
     form = await request.form()
     expected = str(form.get("expected_round", ""))
@@ -215,7 +226,7 @@ async def save_results(
     tournament = await run_in_threadpool(_get_or_404, db, tournament_id)
     if not rounds_service.can_arbitrate(user, tournament):
         raise HTTPException(
-            status_code=403, detail="Only the organizer or an arbiter can enter results."
+            status_code=403, detail="Only admins and arbiters can enter results."
         )
     rnd = next((r for r in tournament.paired_rounds if r.number == number), None)
     if rnd is None:
@@ -240,6 +251,22 @@ async def save_results(
     return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
 
 
+@router.post("/{tournament_id}/delete", response_model=None)
+def delete_tournament(
+    request: Request, tournament_id: int, db: DbSession, user: CurrentUser
+) -> RedirectResponse:
+    """Remove a tournament with all its players, rounds and results (admins and arbiters)."""
+    if user is None:
+        return _login_redirect(request)
+    _require_tournament_manager(user)
+    tournament = _get_or_404(db, tournament_id)
+    name = tournament.name
+    db.delete(tournament)
+    db.commit()
+    _flash(request, "success", f"{name} has been removed.")
+    return RedirectResponse("/tournaments", status_code=303)
+
+
 # ---------- Modify (ongoing tournaments only) ----------
 
 def _modifiable(request: Request, db, tournament_id: int, user):
@@ -248,7 +275,9 @@ def _modifiable(request: Request, db, tournament_id: int, user):
         return None, _login_redirect(request)
     tournament = _get_or_404(db, tournament_id)
     if not rounds_service.can_arbitrate(user, tournament):
-        raise HTTPException(status_code=403, detail="Only the organizer or an arbiter can modify.")
+        raise HTTPException(
+            status_code=403, detail="Only admins and arbiters can modify tournaments."
+        )
     if not tournament.can_modify:
         _flash(request, "error", "Only ongoing tournaments can be modified.")
         return None, RedirectResponse(f"/tournaments/{tournament.id}", status_code=303)

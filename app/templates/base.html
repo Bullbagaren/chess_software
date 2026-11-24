@@ -26,14 +26,18 @@
         <a href="/analysis" {% if active_page == "analysis" %}aria-current="page"{% endif %}>Analysis</a>
         <a href="/tournaments" {% if active_page == "tournaments" %}aria-current="page"{% endif %}>Tournaments</a>
         <a href="/stats" {% if active_page == "stats" %}aria-current="page"{% endif %}>Statistics</a>
+        {% if current_user and current_user.role == "admin" %}
+        <a href="/admin" {% if active_page == "admin" %}aria-current="page"{% endif %}>Admin</a>
+        {% endif %}
       </nav>
       <div class="topbar-account">
         {% if current_user %}
-          <span class="user-chip" title="Logged in as {{ current_user.username }}">
-            <span class="user-avatar" aria-hidden="true">{{ current_user.username[0] | upper }}</span>
-            <span class="user-name">{{ current_user.username }}</span>
-            {% if current_user.role == "admin" %}<span class="role-badge">admin</span>{% endif %}
-          </span>
+          <a class="user-chip" href="/account" title="My account ({{ current_user.username }})"
+             {% if active_page == "account" %}aria-current="page"{% endif %}>
+            <span class="user-avatar" aria-hidden="true">{{ (current_user.full_name or current_user.username)[0] | upper }}</span>
+            <span class="user-name">{{ current_user.full_name or current_user.username }}</span>
+            {% if current_user.role != "player" %}<span class="role-badge role-{{ current_user.role }}">{{ current_user.role }}</span>{% endif %}
+          </a>
           <form method="post" action="/logout" class="inline-form">
             <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
           </form>

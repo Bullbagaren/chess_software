@@ -28,6 +28,11 @@ def make_user(role: Role = Role.PLAYER) -> str:
     return name
 
 
+def make_arbiter() -> str:
+    """Tournaments are created and run by arbiters (or admins)."""
+    return make_user(Role.ARBITER)
+
+
 def client_for(username: str | None) -> TestClient:
     client = TestClient(app)
     if username:
@@ -73,7 +78,7 @@ def enter_all_results(client: TestClient, tid: int, number: int, result: str = "
 # ---------------------------------------------------------------- pairing button
 
 def test_organizer_sees_pair_button_and_pairs_round_one():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 6)
     client = client_for(organizer)
     assert "Pair round 1" in client.get(f"/tournaments/{tid}").text
@@ -87,7 +92,7 @@ def test_organizer_sees_pair_button_and_pairs_round_one():
 
 
 def test_other_users_and_visitors_cannot_pair():
-    organizer, other = make_user(), make_user()
+    organizer, other = make_arbiter(), make_user()
     tid = make_tournament(organizer, "round_robin", 4)
     assert "Pair round 1" not in client_for(other).get(f"/tournaments/{tid}").text
     assert pair(client_for(other), tid, 1).status_code == 403
@@ -97,7 +102,7 @@ def test_other_users_and_visitors_cannot_pair():
 
 
 def test_admins_and_arbiters_can_pair_any_tournament():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     assert pair(client_for(make_user(Role.ARBITER)), tid, 1).status_code == 303
     assert pair(client_for(make_user(Role.ADMIN)), tid, 2, ignore=True).status_code == 303
@@ -106,7 +111,7 @@ def test_admins_and_arbiters_can_pair_any_tournament():
 # ---------------------------------------------------------------- missing results
 
 def test_missing_results_show_a_warning_instead_of_pairing():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 6)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -123,7 +128,7 @@ def test_missing_results_show_a_warning_instead_of_pairing():
 
 
 def test_arbiter_can_ignore_the_warning():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 6)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -139,7 +144,7 @@ def test_arbiter_can_ignore_the_warning():
 
 
 def test_no_warning_once_all_results_are_in():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 6)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -148,7 +153,7 @@ def test_no_warning_once_all_results_are_in():
 
 
 def test_page_shows_how_many_results_are_missing():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 6)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -159,7 +164,7 @@ def test_page_shows_how_many_results_are_missing():
 # ---------------------------------------------------------------- results entry
 
 def test_results_are_saved_and_can_be_cleared():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -177,7 +182,7 @@ def test_results_are_saved_and_can_be_cleared():
 
 
 def test_invalid_result_is_rejected_and_nothing_is_saved():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -189,7 +194,7 @@ def test_invalid_result_is_rejected_and_nothing_is_saved():
 
 
 def test_draw_accepts_ascii_and_half_sign():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -202,7 +207,7 @@ def test_draw_accepts_ascii_and_half_sign():
 
 
 def test_visitors_see_results_but_no_inputs():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     pair(client_for(organizer), tid, 1)
     page = client_for(None).get(f"/tournaments/{tid}").text
@@ -212,7 +217,7 @@ def test_visitors_see_results_but_no_inputs():
 # ---------------------------------------------------------------- edge cases
 
 def test_double_submit_does_not_pair_twice():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -223,7 +228,7 @@ def test_double_submit_does_not_pair_twice():
 
 
 def test_button_disappears_after_the_last_round():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "round_robin", 4)  # 3 rounds
     client = client_for(organizer)
     for n in (1, 2, 3):
@@ -234,7 +239,7 @@ def test_button_disappears_after_the_last_round():
 
 
 def test_upcoming_tournament_starts_when_round_one_is_paired():
-    organizer = make_user()
+    organizer = make_arbiter()
     with SessionLocal() as db:
         user = auth.authenticate(db, organizer, PASSWORD)
         t = tournaments.create_tournament(
@@ -249,14 +254,14 @@ def test_upcoming_tournament_starts_when_round_one_is_paired():
 
 
 def test_knockout_has_no_pairing_yet():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "knockout", 4)
     page = client_for(organizer).get(f"/tournaments/{tid}").text
     assert "Pair round 1" not in page and "isn't available yet" in page
 
 
 def test_schackfyran_draws_tables_and_pairs_within_them():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 40, rounds="5", boards_per_table="5")
     client = client_for(organizer)
     pair(client, tid, 1)
@@ -276,7 +281,7 @@ def test_schackfyran_draws_tables_and_pairs_within_them():
     not Path(settings.bbppairings_path).is_file(), reason="Swiss engine only in the Docker image"
 )
 def test_swiss_with_missing_results_paired_anyway():
-    organizer = make_user()
+    organizer = make_arbiter()
     tid = make_tournament(organizer, "swiss", 12, rounds="5")
     client = client_for(organizer)
     pair(client, tid, 1)

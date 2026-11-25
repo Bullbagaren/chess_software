@@ -4,12 +4,14 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
-from app.models import TournamentFormat
+from app.models import Game, Round, TournamentFormat
 from app.services import rounds as rounds_service
-from app.services import standings
+from app.services import scoresheets, standings
 from app.services import tournament_players as players_service
 from app.services import tournaments as service
 from app.services.pairing import PairingError, swiss
@@ -152,7 +154,7 @@ def _render_detail(
     if rounds:
         wanted = round_number or rounds[-1].number
         selected = next((r for r in rounds if r.number == wanted), rounds[-1])
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request,
         "tournaments/detail.html",
         {
@@ -165,6 +167,9 @@ def _render_detail(
         },
         status_code=status_code,
     )
+    # Results change all the time during a round (scanned from phones): never show an old copy
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/{tournament_id}", response_class=HTMLResponse)
@@ -214,6 +219,54 @@ async def pair_round(
     _flash(request, "success", f"Round {rnd.number} has been paired.{note}")
     return RedirectResponse(
         f"/tournaments/{tournament_id}?round={rnd.number}#rounds", status_code=303
+    )
+
+
+@router.get("/{tournament_id}/rounds/{number}/live")
+def round_live(tournament_id: int, number: int, db: DbSession) -> JSONResponse:
+    """Current results of a round, polled by the tournament page to show new results live."""
+    rnd = db.scalar(
+        select(Round)
+        .where(Round.tournament_id == tournament_id, Round.number == number)
+        .options(selectinload(Round.games), selectinload(Round.tournament))
+    )
+    if rnd is None:
+        return JSONResponse({"error": "Round not found"}, status_code=404)
+    labels = rnd.tournament.result_labels
+    games = {
+        str(g.id): {"result": g.result, "label": labels.get(g.result) if g.result else None}
+        for g in rnd.games
+        if not g.is_bye
+    }
+    # The whole tournament (shown next to the "Pair round" button)
+    all_missing = db.scalar(
+        select(func.count(Game.id))
+        .join(Round)
+        .where(Round.tournament_id == tournament_id, Game.black_id.is_not(None),
+               Game.result.is_(None))
+    )
+    return JSONResponse(
+        {"games": games, "missing": len(rnd.missing_results), "tournament_missing": all_missing},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/{tournament_id}/rounds/{number}/print", response_class=HTMLResponse)
+def print_pairings(
+    request: Request, tournament_id: int, number: int, db: DbSession, user: CurrentUser
+) -> HTMLResponse:
+    """Pairing slips to print: names, colours and three result QR codes per board."""
+    tournament = _get_or_404(db, tournament_id)
+    if not rounds_service.can_arbitrate(user, tournament):
+        raise HTTPException(status_code=403, detail="Only admins and arbiters can print pairings.")
+    rnd = next((r for r in tournament.paired_rounds if r.number == number), None)
+    if rnd is None:
+        raise HTTPException(status_code=404, detail="Round not found")
+    slips, byes = scoresheets.slips(tournament, rnd)
+    return templates.TemplateResponse(
+        request,
+        "tournaments/print_pairings.html",
+        {"t": tournament, "round": rnd, "slips": slips, "byes": byes},
     )
 
 

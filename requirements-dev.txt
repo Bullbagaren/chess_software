@@ -4,5 +4,7 @@
 pytest>=8.3
 pytest-asyncio>=0.24
 respx>=0.21                       # mock httpx calls to Lichess / Chess.com
+zxing-cpp>=2.2                    # reads the printed QR codes back in tests
+pillow>=10
 ruff>=0.8
 mypy>=1.13

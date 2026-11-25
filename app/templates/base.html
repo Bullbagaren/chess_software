@@ -28,6 +28,9 @@
         <a href="/analysis" {% if active_page == "analysis" %}aria-current="page"{% endif %}>Analysis</a>
         <a href="/tournaments" {% if active_page == "tournaments" %}aria-current="page"{% endif %}>Tournaments</a>
         <a href="/stats" {% if active_page == "stats" %}aria-current="page"{% endif %}>Statistics</a>
+        {% if can_scan_results(current_user) %}
+        <a href="/scan" {% if active_page == "scan" %}aria-current="page"{% endif %}>Scan results</a>
+        {% endif %}
         {% if current_user.role == "admin" %}
         <a href="/admin" {% if active_page == "admin" %}aria-current="page"{% endif %}>Admin</a>
         {% endif %}

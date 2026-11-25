@@ -122,7 +122,7 @@ def _render_users(request: Request, db, status_code: int = 200, **context) -> HT
         {
             "active_page": "admin",
             "users": accounts.list_users(db),
-            "roles": [Role.ADMIN, Role.ARBITER, Role.PLAYER],
+            "roles": [Role.ADMIN, Role.ARBITER, Role.FUNCTIONARY, Role.PLAYER],
             "role_descriptions": ROLE_DESCRIPTIONS,
             "errors": {},
             "values": {"role": Role.PLAYER.value},

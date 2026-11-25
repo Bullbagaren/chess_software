@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pairings round {{ round.number }} · {{ t.name }}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: #000; background: #e9e9e6;
+    font: 11pt/1.3 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  /* ---------- screen-only toolbar ---------- */
+  .toolbar {
+    position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 12px;
+    align-items: center; padding: 12px 16px; background: #1f2328; color: #fff;
+  }
+  .toolbar a { color: #cfe3ff; }
+  .toolbar button {
+    font: inherit; font-weight: 600; padding: 8px 18px; border: 0; border-radius: 6px;
+    background: #2a78d6; color: #fff; cursor: pointer;
+  }
+  .toolbar .hint { opacity: .75; font-size: 10pt; }
+  .sheet { width: 190mm; margin: 16px auto; }
+
+  /* ---------- slips ---------- */
+  .table-group + .table-group { break-before: page; }
+  .group-title { font-size: 13pt; margin: 0 0 3mm; }
+  .slip {
+    break-inside: avoid; background: #fff;
+    border: 0.4mm dashed #777; padding: 3mm 6mm 2mm; margin-bottom: 3mm;
+  }
+  .slip-head {
+    display: flex; justify-content: space-between; gap: 4mm;
+    font-size: 9pt; color: #333; margin-bottom: 2mm;
+  }
+  .slip-head strong { font-size: 12pt; color: #000; }
+  .slip-body {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2mm 4mm; align-items: start;
+  }
+  .player { text-align: center; }
+  .player-name { font-size: 13pt; font-weight: 700; overflow-wrap: anywhere; }
+  .player-team { font-size: 9pt; color: #333; }
+  .colour {
+    display: inline-flex; align-items: center; gap: 1.5mm; margin-top: 1mm;
+    font-size: 9pt; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+  }
+  .swatch { width: 3.2mm; height: 3.2mm; border: 0.3mm solid #000; display: inline-block; }
+  .swatch.black { background: #000; }
+  .middle { text-align: center; font-size: 10pt; color: #333; }
+  .middle { padding-top: 5mm; }
+  .code { display: flex; flex-direction: column; align-items: center; }
+  .code svg { width: 26mm; height: 26mm; display: block; }
+  .code-label { font-size: 12pt; font-weight: 700; margin-top: .5mm; }
+
+  .byes { break-inside: avoid; margin-top: 6mm; }
+  .byes h2 { font-size: 12pt; margin: 0 0 2mm; }
+  .byes ul { margin: 0; padding-left: 5mm; }
+
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none; }
+    .sheet { width: auto; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button type="button" onclick="window.print()">Print</button>
+  <a href="/tournaments/{{ t.id }}?round={{ round.number }}#rounds">← Back to the tournament</a>
+  <span class="hint">{{ slips | length }} board{{ "s" if slips | length != 1 }} · cut along the dashed lines</span>
+</div>
+
+<main class="sheet">
+{# One section per table (new page each), in the round's own board order #}
+{% set ns = namespace(table=none) %}
+{% for slip in slips %}
+  {% set g = slip.game %}
+  {% if loop.first or g.table != ns.table %}
+    {% if not loop.first %}</section>{% endif %}
+    <section class="table-group">
+    {% if t.is_team_event and g.table %}<h1 class="group-title">Table {{ g.table }} — round {{ round.number }}</h1>{% endif %}
+    {% set ns.table = g.table %}
+  {% endif %}
+  <article class="slip" aria-label="{{ g.seat }}">
+    <div class="slip-head">
+      <strong>{% if g.table %}Table {{ g.table }} · Board {{ g.board }}{% else %}Board {{ g.board }}{% endif %}</strong>
+      <span>{{ t.name }} · Round {{ round.number }}</span>
+    </div>
+    <div class="slip-body">
+      <div class="player">
+        <div class="names-block">
+          <div class="player-name">{{ g.white.name }}</div>
+          {% if g.white.team %}<div class="player-team">{{ g.white.team }}</div>{% endif %}
+          <div class="colour"><span class="swatch" aria-hidden="true"></span>White</div>
+        </div>
+      </div>
+      <div class="middle"><div class="names-block">vs</div></div>
+      <div class="player">
+        <div class="names-block">
+          <div class="player-name">{{ g.black.name }}</div>
+          {% if g.black.team %}<div class="player-team">{{ g.black.team }}</div>{% endif %}
+          <div class="colour"><span class="swatch black" aria-hidden="true"></span>Black</div>
+        </div>
+      </div>
+      {% for code in slip.codes %}
+      <div class="code" data-payload="{{ code.payload }}">
+        {{ code.svg | safe }}
+        <div class="code-label">{{ code.label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </article>
+  {% if loop.last %}</section>{% endif %}
+{% endfor %}
+
+{% if byes %}
+  <section class="byes">
+    <h2>Byes — round {{ round.number }}</h2>
+    <ul>{% for g in byes %}<li>{{ g.white.name }}{% if g.white.team %} ({{ g.white.team }}){% endif %}</li>{% endfor %}</ul>
+  </section>
+{% endif %}
+{% if not slips and not byes %}<p>No games in this round.</p>{% endif %}
+</main>
+</body>
+</html>

@@ -13,6 +13,7 @@ from app.services.permissions import (
     can_manage_engines,
     can_manage_tournaments,
     can_manage_users,
+    can_scan_results,
 )
 from app.services.rounds import can_arbitrate
 from app.services.standings import format_points
@@ -73,3 +74,4 @@ templates.env.globals["can_arbitrate"] = can_arbitrate
 templates.env.globals["can_manage_tournaments"] = can_manage_tournaments
 templates.env.globals["can_manage_users"] = can_manage_users
 templates.env.globals["can_manage_engines"] = can_manage_engines
+templates.env.globals["can_scan_results"] = can_scan_results

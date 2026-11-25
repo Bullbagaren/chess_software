@@ -31,7 +31,7 @@
       <div class="pair-action">
         {{ pair_form("Pair round " ~ t.next_round_number) }}
         {% if missing_now %}
-          <span class="pair-note"><span class="warn-dot" aria-hidden="true"></span>{{ missing_now | length }} result{{ "s" if missing_now | length != 1 }} missing</span>
+          <span class="pair-note" id="pair-missing"><span class="warn-dot" aria-hidden="true"></span><span class="pair-missing-text">{{ missing_now | length }} result{{ "s" if missing_now | length != 1 }} missing</span></span>
         {% endif %}
       </div>
     {% elif is_arbiter and t.format not in pairable_formats %}
@@ -106,17 +106,30 @@
     <div class="round-summary padded-x">
       <strong>Round {{ r.number }}</strong>
       <span class="subtle">· {{ r.games | rejectattr("is_bye") | list | length }} games</span>
+      <span class="round-progress" id="round-progress" aria-live="polite">
       {% if r_missing %}
         <span class="pair-note"><span class="warn-dot" aria-hidden="true"></span>{{ r_missing }} result{{ "s" if r_missing != 1 }} missing</span>
       {% else %}
         <span class="ok-note">✓ All results in</span>
       {% endif %}
+      </span>
       {% if r.paired_with_missing_results %}
         <span class="subtle small">Paired while earlier results were missing.</span>
       {% endif %}
+      {% if is_arbiter %}
+        <a class="btn btn-ghost btn-sm round-print" href="/tournaments/{{ t.id }}/rounds/{{ r.number }}/print"
+           target="_blank" rel="noopener">Print pairings</a>
+      {% endif %}
     </div>
 
-    <form method="post" action="/tournaments/{{ t.id }}/rounds/{{ r.number }}/results">
+    <p class="live-note padded-x" id="live-note" hidden role="status">
+      <span>New results have come in. The standings update when you reload.</span>
+      <a class="btn btn-ghost btn-sm" href="/tournaments/{{ t.id }}?round={{ r.number }}#rounds">Reload</a>
+    </p>
+
+    {# autocomplete=off: browsers must not put back old dropdown values on refresh #}
+    <form method="post" action="/tournaments/{{ t.id }}/rounds/{{ r.number }}/results" autocomplete="off"
+          id="round-results" data-live-url="/tournaments/{{ t.id }}/rounds/{{ r.number }}/live">
       <div class="table-scroll">
         <table class="table games-table">
           <thead>
@@ -129,7 +142,7 @@
           </thead>
           <tbody>
             {% for g in r.games %}
-            <tr class="{{ 'is-missing' if not g.is_bye and not g.result }}">
+            <tr class="{{ 'is-missing' if not g.is_bye and not g.result }}"{% if not g.is_bye %} data-game-id="{{ g.id }}" data-result="{{ g.result or '' }}"{% endif %}>
               <td class="nowrap">{{ g.seat }}</td>
               <td class="right">{{ g.white.name }}{% if g.white.team %} <span class="subtle small">({{ g.white.team }})</span>{% endif %}</td>
               <td class="center">
@@ -143,7 +156,7 @@
                     {% endfor %}
                   </select>
                 {% else %}
-                  {{ t.result_labels.get(g.result, "—") if g.result else "—" }}
+                  <span class="result-text">{{ t.result_labels.get(g.result, "—") if g.result else "—" }}</span>
                 {% endif %}
               </td>
               <td>{% if g.black %}{{ g.black.name }}{% if g.black.team %} <span class="subtle small">({{ g.black.team }})</span>{% endif %}{% endif %}</td>
@@ -302,4 +315,8 @@
   });
 </script>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('js/live-results.js') }}" defer></script>
 {% endblock %}

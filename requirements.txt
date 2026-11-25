@@ -21,6 +21,7 @@ argon2-cffi>=23.1                 # password hashing
 
 # Chess
 chess>=1.11,<2.0                  # python-chess: PGN/FEN, move validation, Stockfish UCI
+segno>=1.6,<2.0                   # QR codes on printed pairing slips (pure Python, SVG)
 
 # External APIs (Lichess, Chess.com)
 httpx>=0.28,<1.0

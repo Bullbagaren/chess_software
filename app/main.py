@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api.routes import account, admin, analysis, auth, health, pages, tournaments
+from app.api.routes import account, admin, analysis, auth, health, pages, scan, tournaments
 from app.auth_gate import LoginRequiredMiddleware
 from app.config import settings
 
@@ -34,3 +34,4 @@ app.include_router(tournaments.router)
 app.include_router(analysis.router)
 app.include_router(admin.router)
 app.include_router(account.router)
+app.include_router(scan.router)

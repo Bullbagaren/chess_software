@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Scan results · Chess Software{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Scan results</h1>
+    <p class="subtle">Point the camera at one QR code on a pairing slip: under White for a White win,
+      the middle one for a draw, under Black for a Black win. The result is saved straight away.</p>
+  </div>
+</div>
+
+<div class="scan-layout" id="scan-layout"
+     data-worker-url="{{ static_url('js/scan-worker.js') }}"
+     data-jsqr-url="{{ static_url('vendor/jsqr/jsQR.js') }}">
+  <section class="card scan-camera" aria-label="Camera">
+    <div class="scan-viewport" id="scan-viewport" hidden>
+      <video id="scan-video" playsinline muted></video>
+      <div class="scan-aim" id="scan-aim" aria-hidden="true"></div>
+      <p class="scan-aim-hint">Fill the square with one code</p>
+    </div>
+
+    <div class="scan-idle" id="scan-idle">
+      <p class="subtle" id="scan-idle-text">The camera starts when you press the button.</p>
+    </div>
+
+    <div class="scan-insecure form-alert" id="scan-insecure" hidden>
+      <strong>Live camera needs a secure (https) address.</strong>
+      This page was opened over plain http, so the browser won't share the camera.
+      Open the https address of this server (port 8443), or use the picture button below.
+    </div>
+
+    <div class="scan-controls">
+      <button class="btn btn-primary" type="button" id="scan-start">Start camera</button>
+      <button class="btn btn-primary" type="button" id="scan-webcam" hidden>Start webcam</button>
+      <button class="btn btn-ghost" type="button" id="scan-stop" hidden>Stop camera</button>
+      <select class="scan-switch" id="scan-switch" aria-label="Choose camera" hidden></select>
+      <label class="btn btn-ghost scan-photo">
+        <span id="scan-photo-label">Take a photo</span>
+        <input type="file" id="scan-photo" accept="image/*" capture="environment" hidden>
+      </label>
+    </div>
+
+    {# Big confirmation over the camera (full screen on phones) #}
+    <div class="scan-flash" id="scan-flash" hidden aria-hidden="true">
+      <div class="scan-flash-icon" id="scan-flash-icon"></div>
+      <div class="scan-flash-headline" id="scan-flash-headline"></div>
+      <div class="scan-flash-result" id="scan-flash-result"></div>
+      <div class="scan-flash-text" id="scan-flash-text"></div>
+      <div class="scan-flash-actions" id="scan-flash-actions"></div>
+      <div class="scan-flash-hint" id="scan-flash-hint"></div>
+    </div>
+  </section>
+
+  <section class="scan-side" aria-label="Scanned results">
+    <div class="scan-status card" id="scan-status" role="status" aria-live="polite">
+      <p class="subtle">No scans yet.</p>
+    </div>
+
+    <section class="card">
+      <h2 class="scan-log-title">This session</h2>
+      <ol class="scan-log" id="scan-log" reversed></ol>
+      <p class="subtle small" id="scan-log-empty">Results you scan show up here, newest first.</p>
+    </section>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ static_url('vendor/jsqr/jsQR.js') }}" defer></script>
+<script src="{{ static_url('js/scanner.js') }}" defer></script>
+{% endblock %}

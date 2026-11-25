@@ -1,0 +1,35 @@
+# HTTPS in front of the app, so phones and other computers may use the camera
+# (browsers only allow the camera on https pages, or on http://localhost).
+#
+# Caddy makes its own small certificate authority and signs a certificate for the
+# addresses in HTTPS_HOSTS (set it in .env to include this computer's network address,
+# e.g. HTTPS_HOSTS="localhost, 192.168.0.10"). Devices show a warning the first
+# time; accept it, or install the authority from https://<address>:8443/root.crt to trust it.
+{
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	# Browsers send no server name when an IP address is typed: use this certificate then
+	default_sni {$HTTPS_DEFAULT_HOST:localhost}
+	servers {
+		# Typing the address without https:// makes phones send plain http to this port:
+		# answer with a redirect to https instead of an error
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+
+{$HTTPS_HOSTS:localhost} {
+	# The authority's certificate, to install on phones and computers so they trust this server
+	handle /root.crt {
+		root * /data/caddy/pki/authorities/local
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=chess-software-root.crt"
+		file_server
+	}
+	handle {
+		reverse_proxy app:8000
+	}
+}

@@ -157,7 +157,7 @@ def test_schackfyran_results_are_shown_as_monrad_points():
 
     player = client_for(make_user())  # a player's read-only view
     visitor = player.get(f"/tournaments/{tid}").text
-    shown_results = re.findall(r'<td class="center">\s*([^<\s]+)\s*</td>', visitor)
+    shown_results = re.findall(r'<span class="result-text">([^<]+)</span>', visitor)
     assert shown_results == ["3-1", "2-2", "1-3"]
 
     # Points were already Monrad: win 3, draw 2, loss 1

@@ -18,6 +18,22 @@ services:
     volumes:
       - chess-data:/app/data
 
+  # https://<host-ip>:8443 — needed for the result scanner's live camera on phones/other PCs
+  https:
+    image: caddy:2.10.0-alpine
+    container_name: chess-software-https
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "${HTTPS_PORT:-8443}:443"
+    environment:
+      HTTPS_HOSTS: ${HTTPS_HOSTS:-localhost}
+      HTTPS_DEFAULT_HOST: ${HTTPS_DEFAULT_HOST:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
   db:
     image: postgres:16-alpine
     container_name: chess-software-db
@@ -36,5 +52,6 @@ services:
       retries: 5
 
 volumes:
+  caddy-data:      # Caddy's certificate authority — keep it, or devices must trust a new one
   chess-data:
   postgres-data:

@@ -10,6 +10,7 @@ from app.database import Base
 class Role(StrEnum):
     ADMIN = "admin"        # server settings, user management
     ARBITER = "arbiter"    # create and run tournaments
+    FUNCTIONARY = "functionary"  # scans results from the printed pairing slips
     PLAYER = "player"      # own games, analysis and stats
 
 

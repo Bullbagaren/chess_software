@@ -25,7 +25,9 @@
 	}
 }
 
-localhost, {$HTTPS_ADDRESS:127.0.0.1} {
+# The named addresses get certificates; ":443" answers requests for any other address
+# too (e.g. after the computer got a new address), instead of an empty white page.
+localhost, {$HTTPS_ADDRESS:127.0.0.1}, :443 {
 	# The authority's certificate, to install on phones and computers so they trust this server
 	handle /root.crt {
 		root * /data/caddy/pki/authorities/local

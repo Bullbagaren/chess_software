@@ -28,8 +28,8 @@ services:
     ports:
       - "${HTTPS_PORT:-8443}:443"
     environment:
-      HTTPS_HOSTS: ${HTTPS_HOSTS:-localhost}
-      HTTPS_DEFAULT_HOST: ${HTTPS_DEFAULT_HOST:-localhost}
+      # This computer's network address, e.g. 192.168.0.10 — set it in .env
+      HTTPS_ADDRESS: ${HTTPS_ADDRESS:-127.0.0.1}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

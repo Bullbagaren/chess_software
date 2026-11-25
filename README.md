@@ -22,12 +22,12 @@ A different result that is already saved is never overwritten without asking.
 Browsers only give a web page the camera over **https** (or on `http://localhost`). For phones and
 other computers, open the https address:
 
-1. Put this computer's network address in `.env` and restart:
+1. Put this computer's network address in `.env` and run `docker compose up -d`:
    ```
-   HTTPS_HOSTS="localhost, 192.168.0.10"
-   HTTPS_DEFAULT_HOST=192.168.0.10
+   HTTPS_ADDRESS=192.168.0.10
    ```
-   (`ipconfig` on Windows or `ip addr` on Linux shows the address. Give the computer a fixed address in the router.)
+   `ipconfig` on Windows or `ip addr` on Linux shows the address. Give the computer a fixed address in the router.
+   If the address changes, or you move the app to another computer, update this line.
 2. On the phone, open `https://192.168.0.10:8443`. The first time, the browser warns that the
    connection isn't private, because the certificate comes from this server, not a public authority.
    Choose *Advanced → Proceed*, or install `https://192.168.0.10:8443/root.crt` on the device to trust it permanently.

@@ -360,8 +360,10 @@
       if (btn) btn.remove();
     }
     const back = data.previous_label ? `back to ${data.previous_label}` : "no result again";
-    show("is-unchanged", "Undone", null, data, `${playersText(data)} — ${back}.`);
-    flash("is-unchanged", "↶", "Undone", null, `${playersText(data)} — ${back}.`, { ms: 1500 });
+    const reopened = res.tournament_change === "reopened" ? " The tournament is ongoing again." : "";
+    show("is-unchanged", "Undone", null, data, `${playersText(data)} — ${back}.${reopened}`);
+    flash("is-unchanged", "↶", "Undone", null, `${playersText(data)} — ${back}.${reopened}`,
+      { ms: reopened ? 2500 : 1500 });
   }
 
   // ------------------------------------------------------------------ showing outcomes
@@ -446,11 +448,17 @@
     if (data.status === "saved") {
       const item = addToLog(data);
       const replaced = data.previous_label ? `Replaced ${data.previous_label}.` : null;
-      show("is-saved", "Saved", data.result_label, data, replaced, [
-        button("Undo", "btn-ghost btn-sm", () => undo(data, item)),
-      ]);
+      const finished = data.tournament_change === "finished";
+      const finishedText = "The tournament is now finished.";
+      show("is-saved", "Saved", data.result_label, data,
+        [replaced, finished ? finishedText : null].filter(Boolean).join(" ") || null, [
+          button("Undo", "btn-ghost btn-sm", () => undo(data, item)),
+        ]);
       flash("is-saved", "✓", replaced ? `Saved — replaced ${data.previous_label}` : "Saved",
-        data.result_label, who, { ms: SAVED_FLASH_MS });
+        data.result_label, finished ? `${who}
+
+🏁 ${finishedText}` : who,
+        { ms: finished ? 3500 : SAVED_FLASH_MS });
       pausedUntil = Date.now() + PAUSE_AFTER_SAVE_MS;
       signal("ok");
     } else if (data.status === "unchanged") {

@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
-from app.models import Game, Round, TournamentFormat
+from app.models import Game, Round, TournamentFormat, TournamentStatus
 from app.services import rounds as rounds_service
 from app.services import scoresheets, standings
 from app.services import tournament_players as players_service
@@ -146,6 +146,11 @@ def _flash(request: Request, kind: str, text: str) -> None:
 
 
 RESULTS_FEEDBACK = "results_feedback"
+STATUS_CHANGE_TEXT = {
+    TournamentStatus.FINISHED: "The tournament is now finished.",
+    TournamentStatus.ONGOING: "A result of the last round was removed, so the tournament "
+                              "is ongoing again.",
+}
 
 
 def _render_detail(
@@ -296,6 +301,7 @@ async def save_results(
         for key, value in form.items()
         if key.startswith("result_") and key.removeprefix("result_").isdigit()
     }
+    status_before = tournament.status
     try:
         changed = await run_in_threadpool(rounds_service.save_results, db, rnd, results)
     except ValueError as exc:
@@ -306,6 +312,8 @@ async def save_results(
                     "games": changed}
         if not changed:
             feedback["kind"] = "info"
+        if tournament.status != status_before:
+            feedback["text"] += " " + STATUS_CHANGE_TEXT[tournament.status]
     # Shown at the top of the round (where the page lands), not at the top of the page
     request.session[RESULTS_FEEDBACK] = {"round": number, **feedback}
     return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)

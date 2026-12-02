@@ -57,7 +57,7 @@ def undo_scan(body: UndoIn, db: DbSession, user: CurrentUser) -> JSONResponse:
     if not can_scan_results(user):
         return _error("Your account can't enter results.", 403)
     try:
-        scanning.undo(db, body.game_id, body.result, body.previous)
+        change = scanning.undo(db, body.game_id, body.result, body.previous)
     except scanning.ScanError as exc:
         return _error(str(exc), 409)
-    return JSONResponse({"status": "undone"})
+    return JSONResponse({"status": "undone", "tournament_change": change})

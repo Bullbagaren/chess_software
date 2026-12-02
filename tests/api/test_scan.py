@@ -179,3 +179,35 @@ def test_live_endpoint_shows_scanned_results():
     assert viewer.get(f"/tournaments/{tid}/rounds/9/live").status_code == 404
     assert client_for(None).get(f"/tournaments/{tid}/rounds/1/live",
                                 headers={"Accept": "application/json"}).status_code == 401
+
+
+def test_scanning_the_last_result_finishes_the_tournament_and_undo_reopens_it():
+    from app.models import Tournament
+    from tests.api.test_rounds import enter_all_results
+
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "round_robin", 4)  # 3 rounds
+    arbiter = client_for(organizer)
+    for number in (1, 2):
+        pair(arbiter, tid, number)
+        enter_all_results(arbiter, tid, number)
+    pair(arbiter, tid, 3)
+    with SessionLocal() as db:
+        rnd = db.query(Round).filter_by(tournament_id=tid, number=3).one()
+        last_ids = [g.id for g in rnd.games]
+
+    def status():
+        with SessionLocal() as db:
+            return db.get(Tournament, tid).status
+
+    client = scanner()
+    assert scan(client, f"1-0 G{last_ids[0]}").json()["tournament_change"] is None
+    last = scan(client, f"0-1 G{last_ids[1]}").json()
+    assert last["status"] == "saved" and last["tournament_change"] == "finished"
+    assert status() == "finished"
+
+    # Finished: no more scans, but Undo of that very scan still works and reopens it
+    assert "ask an arbiter" in scan(client, f"1-0 G{last_ids[1]}", replace=True).json()["error"]
+    body = {"game_id": last_ids[1], "result": last["result"], "previous": None}
+    r = client.post("/scan/undo", json=body).json()
+    assert r == {"status": "undone", "tournament_change": "reopened"} and status() == "ongoing"

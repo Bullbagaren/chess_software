@@ -352,3 +352,37 @@ def test_save_button_and_unsaved_counter_are_there():
     pair(client, tid, 1)
     page = client.get(f"/tournaments/{tid}").text
     assert 'id="save-results"' in page and 'id="unsaved-note" hidden' in page
+
+
+# ---------------------------------------------------------------- finishing automatically
+
+def _status(tid: int) -> str:
+    from app.models import Tournament
+    with SessionLocal() as db:
+        return db.get(Tournament, tid).status
+
+
+def test_tournament_finishes_when_the_last_round_is_complete_and_reopens_on_correction():
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "round_robin", 4)  # 3 rounds
+    client = client_for(organizer)
+    for number in (1, 2):
+        pair(client, tid, number)
+        enter_all_results(client, tid, number)
+        assert _status(tid) == "ongoing"  # earlier rounds don't finish it
+    pair(client, tid, 3)
+    g1, g2 = games(tid, 3)
+    url = f"/tournaments/{tid}/rounds/3/results"
+
+    r = client.post(url, data={f"result_{g1.id}": "1-0"})
+    assert _status(tid) == "ongoing" and "now finished" not in _feedback(r.text)
+    r = client.post(url, data={f"result_{g2.id}": "0-1"})
+    assert _status(tid) == "finished"
+    assert _feedback(r.text).endswith(" The tournament is now finished.")
+    assert "Pair round" not in r.text
+
+    # The arbiter can still correct; removing a last-round result reopens it
+    r = client.post(url, data={f"result_{g2.id}": ""})
+    assert _status(tid) == "ongoing" and "ongoing again" in _feedback(r.text)
+    client.post(url, data={f"result_{g2.id}": "1/2-1/2"})
+    assert _status(tid) == "finished"

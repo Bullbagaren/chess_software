@@ -170,6 +170,27 @@ def pair_next_round(
     return rnd
 
 
+def sync_finished(tournament: Tournament) -> str | None:
+    """Finish the tournament once every result of its last round is in.
+
+    The last round is the declared number of rounds (Tournament.rounds). If a result of that
+    round is removed again (an arbiter's correction, or Undo right after a scan), the
+    tournament is reopened. Returns "finished", "reopened" or None (no change).
+    Doesn't commit.
+    """
+    if not tournament.rounds or tournament.status == TournamentStatus.UPCOMING:
+        return None
+    last = next((r for r in tournament.paired_rounds if r.number == tournament.rounds), None)
+    complete = last is not None and not last.missing_results
+    if complete and tournament.status == TournamentStatus.ONGOING:
+        tournament.status = TournamentStatus.FINISHED
+        return "finished"
+    if not complete and tournament.status == TournamentStatus.FINISHED:
+        tournament.status = TournamentStatus.ONGOING
+        return "reopened"
+    return None
+
+
 def save_results(db: Session, rnd: Round, results: dict[int, str]) -> list[int]:
     """Set results for games in a round ({game id: "1-0" / "1/2-1/2" / "0-1" / ""}).
 
@@ -193,5 +214,7 @@ def save_results(db: Session, rnd: Round, results: dict[int, str]) -> list[int]:
         if game.id in new_values and game.result != new_values[game.id]:
             game.result = new_values[game.id]
             changed.append(game.id)
+    if changed:
+        sync_finished(rnd.tournament)
     db.commit()
     return changed

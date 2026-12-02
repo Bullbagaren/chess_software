@@ -497,3 +497,20 @@ def test_upcoming_tournament_becomes_ongoing_on_its_start_date():
     assert client.get(f"/tournaments/{tid}/edit").status_code == 200  # modifiable on the day
     with SessionLocal() as db:
         assert db.get(Tournament, tid).status == "ongoing"
+
+
+def test_late_entry_plays_their_first_round_instead_of_getting_the_bye():
+    organizer = make_arbiter()
+    # 10 players on one table: no bye in round 1; the late entry makes it 11
+    tid = make_tournament(organizer, "schackfyran", 10, rounds="4", boards_per_table="5")
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    enter_all_results(client, tid, 1)
+    client.post(f"/tournaments/{tid}/players/add", data={"name": "Lena Late", "team": "Team 9"})
+    late_id = players_of(tid)["Lena Late"].id
+
+    pair(client, tid, 2)
+    round2 = games(tid, 2)
+    (bye,) = [g for g in round2 if g.is_bye]
+    assert bye.white_id != late_id
+    assert any(late_id in (g.white_id, g.black_id) for g in round2 if not g.is_bye)

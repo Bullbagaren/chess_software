@@ -22,7 +22,9 @@ How it works
    2) position order: round 1 = start number; later rounds = grouped by score
       (win 3, draw 2, loss 1), keeping the previous round's order within each score group
    3) odd number of players: the lowest-placed player who hasn't had a bye gets it
-      (a player can only have one bye per tournament)
+      (a player can only have one bye per tournament). A player added late who hasn't
+      played yet is skipped: they would otherwise sit at the bottom with 0 points and get
+      the bye in their very first round. They only get it if nobody else can.
    4) the highest-placed player meets the highest-placed opponent they haven't met —
       and, for Schackfyran, who isn't on the same team
    5) fewest whites gets white; on equal whites the lower-placed player gets white
@@ -416,8 +418,12 @@ def _pair_table(
     met: dict[int, set[int]] = defaultdict(set)
     whites: Counter[int] = Counter()
     had_bye: set[int] = set()
+    took_part: set[int] = set()  # played a game or had a bye in an earlier round
     for round_pairings in history:
         for pairing in round_pairings:
+            took_part.add(pairing.white.id)
+            if pairing.black is not None:
+                took_part.add(pairing.black.id)
             if pairing.white.id not in ids:
                 continue
             if pairing.is_bye:
@@ -427,9 +433,15 @@ def _pair_table(
             met[pairing.black.id].add(pairing.white.id)
             whites[pairing.white.id] += 1
 
-    # Bye candidates: lowest placed first, only players who haven't had one
+    # Bye candidates: lowest placed first, only players who haven't had one. Late entries
+    # playing their first round come last, so they get a game (in round 1 nobody has played,
+    # so this changes nothing there).
     if len(order) % 2:
-        bye_candidates: list[Player | None] = [p for p in reversed(order) if p.id not in had_bye]
+        lowest_first = [p for p in reversed(order) if p.id not in had_bye]
+        newcomers = [p for p in lowest_first if history and p.id not in took_part]
+        bye_candidates: list[Player | None] = [
+            *(p for p in lowest_first if p not in newcomers), *newcomers
+        ]
         if not bye_candidates:
             raise PairingError(f"Table {label}: everyone has already had a bye.")
     else:

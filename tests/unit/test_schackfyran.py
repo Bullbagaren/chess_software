@@ -202,6 +202,37 @@ def test_bye_goes_to_lowest_placed_and_only_once():
     assert bye.white.id == 3
 
 
+def test_late_entry_is_not_given_the_bye_in_their_first_round():
+    ps = one_table(players(6))
+    rng = random.Random(1)
+    r1 = finish(sf.pair_round(ps, 1, []), rng)
+    late = P(id=99, table="A", start_number=7)  # joins before round 2: last, 0 points
+    r2 = sf.pair_round([*ps, late], 2, [r1])
+    bye = next(p for p in r2 if p.is_bye)
+    assert bye.white.id != late.id
+    assert any(late in (p.white, p.black) for p in r2 if not p.is_bye)  # late entry plays
+    # The bye goes to the lowest placed of the others instead
+    others = [p for p in sf.position_order(ps, [r1])]
+    assert bye.white is others[-1]
+
+
+def test_late_entry_gets_the_bye_only_if_nobody_else_can():
+    ps = one_table(players(2))
+    r1 = sf.pair_round(ps, 1, [])
+    r1[0].result = Result.WHITE_WIN
+    # Round 2 with a third player: one of the first two must sit out
+    late = P(id=99, table="A", start_number=3)
+    r2 = sf.pair_round([*ps, late], 2, [r1])
+    assert next(p for p in r2 if p.is_bye).white.id != late.id
+    for p in r2:
+        if not p.is_bye:
+            p.result = Result.DRAW
+    # Round 3: the late entry has played now and is an ordinary bye candidate again
+    r3 = sf.pair_round([*ps, late], 3, [r1, r2])
+    byes = [p.white.id for r in (r2, r3) for p in r if p.is_bye]
+    assert len(byes) == len(set(byes)) == 2  # still at most one bye each
+
+
 def test_missing_result_is_an_error():
     ps = one_table(players(4))
     r1 = sf.pair_round(ps, 1, [])

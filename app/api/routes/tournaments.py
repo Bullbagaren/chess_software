@@ -145,6 +145,9 @@ def _flash(request: Request, kind: str, text: str) -> None:
     request.session["flash"] = {"kind": kind, "text": text}
 
 
+RESULTS_FEEDBACK = "results_feedback"
+
+
 def _render_detail(
     request: Request, tournament, user, *, round_number: int | None = None,
     status_code: int = 200, **context,
@@ -177,7 +180,9 @@ def tournament_detail(
     request: Request, tournament_id: int, db: DbSession, user: CurrentUser,
     round: int | None = None,  # noqa: A002 — query parameter ?round=N
 ) -> HTMLResponse:
-    return _render_detail(request, _get_or_404(db, tournament_id), user, round_number=round)
+    tournament = _get_or_404(db, tournament_id)
+    feedback = request.session.pop(RESULTS_FEEDBACK, None)
+    return _render_detail(request, tournament, user, round_number=round, results_feedback=feedback)
 
 
 @router.post("/{tournament_id}/rounds", response_class=HTMLResponse, response_model=None)
@@ -294,14 +299,26 @@ async def save_results(
     try:
         changed = await run_in_threadpool(rounds_service.save_results, db, rnd, results)
     except ValueError as exc:
-        _flash(request, "error", str(exc))
+        feedback = {"kind": "error", "text": str(exc), "games": []}
     else:
-        missing = len(rnd.missing_results)
-        text = f"Saved {changed} result{'s' if changed != 1 else ''} for round {number}."
-        if missing:
-            text += f" {missing} still missing."
-        _flash(request, "success", text)
+        feedback = {"kind": "success", "text": _saved_text(len(changed), number,
+                                                           len(rnd.missing_results)),
+                    "games": changed}
+        if not changed:
+            feedback["kind"] = "info"
+    # Shown at the top of the round (where the page lands), not at the top of the page
+    request.session[RESULTS_FEEDBACK] = {"round": number, **feedback}
     return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
+
+
+def _saved_text(changed: int, number: int, missing: int) -> str:
+    if not changed:
+        text = "Nothing to save — no results were changed."
+    else:
+        text = f"Saved {changed} result{'s' if changed != 1 else ''} for round {number}."
+    if missing:
+        return f"{text} {missing} result{'s' if missing != 1 else ''} still missing."
+    return f"{text} All results of round {number} are in."
 
 
 @router.post("/{tournament_id}/delete", response_model=None)

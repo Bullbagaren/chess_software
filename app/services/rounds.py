@@ -170,11 +170,11 @@ def pair_next_round(
     return rnd
 
 
-def save_results(db: Session, rnd: Round, results: dict[int, str]) -> int:
+def save_results(db: Session, rnd: Round, results: dict[int, str]) -> list[int]:
     """Set results for games in a round ({game id: "1-0" / "1/2-1/2" / "0-1" / ""}).
 
     An empty value clears the result. Nothing is saved if any value is invalid.
-    Returns the number of games changed.
+    Returns the ids of the games whose result changed.
     """
     new_values: dict[int, str | None] = {}
     for game in rnd.games:
@@ -188,10 +188,10 @@ def save_results(db: Session, rnd: Round, results: dict[int, str]) -> int:
             )
         new_values[game.id] = RESULT_INPUTS[raw] if raw else None
 
-    changed = 0
+    changed = []
     for game in rnd.games:
         if game.id in new_values and game.result != new_values[game.id]:
             game.result = new_values[game.id]
-            changed += 1
+            changed.append(game.id)
     db.commit()
     return changed

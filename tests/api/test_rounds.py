@@ -177,7 +177,7 @@ def test_results_are_saved_and_can_be_cleared():
     assert [g.result for g in games(tid, 1)] == ["0-1", "½-½"]
 
     r = client.post(f"/tournaments/{tid}/rounds/1/results", data={f"result_{g2.id}": ""})
-    assert "1 still missing" in r.text
+    assert "1 result still missing" in r.text
     assert games(tid, 1)[1].result is None
 
 
@@ -292,3 +292,63 @@ def test_swiss_with_missing_results_paired_anyway():
     assert pair(client, tid, 2).status_code == 409
     r = pair(client, tid, 2, ignore=True)
     assert "Round 2 has been paired." in client.get(r.headers["location"]).text
+
+
+# ---------------------------------------------------------------- feedback after saving
+
+def _feedback(page: str) -> str:
+    import html as _html
+    import re as _re
+    match = _re.search(r'<div class="results-feedback.*?<span>(.*?)</span>\s*</div>', page, _re.S)
+    return _html.unescape(match.group(1)) if match else ""
+
+
+def test_saving_shows_feedback_in_the_round_and_marks_saved_rows():
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "round_robin", 6)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    g1, g2, _ = games(tid, 1)
+    url = f"/tournaments/{tid}/rounds/1/results"
+
+    r = client.post(url, data={f"result_{g1.id}": "1-0", f"result_{g2.id}": "0-1"})
+    assert r.url.fragment == "rounds"  # lands on the round, where the message is
+    assert _feedback(r.text) == "Saved 2 results for round 1. 1 result still missing."
+    assert 'class="flash flash-success" id="results-feedback"' in r.text
+    assert r.text.count("just-updated") == 2  # the saved rows light up
+
+    # Shown once: a reload doesn't repeat it
+    assert _feedback(client.get(f"/tournaments/{tid}?round=1").text) == ""
+
+    r = client.post(url, data={f"result_{g1.id}": "1-0"})
+    assert _feedback(r.text) == "Nothing to save — no results were changed. 1 result still missing."
+    assert "flash-info" in r.text
+
+    g3 = games(tid, 1)[2]
+    r = client.post(url, data={f"result_{g3.id}": "1/2-1/2"})
+    assert _feedback(r.text) == "Saved 1 result for round 1. All results of round 1 are in."
+
+    r = client.post(url, data={f"result_{g3.id}": "5-0"})
+    assert "Nothing was saved" in _feedback(r.text) and "flash-error" in r.text
+
+
+def test_feedback_only_on_the_round_that_was_saved():
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    enter_all_results(client, tid, 1)
+    pair(client, tid, 2)
+    g = games(tid, 2)[0]
+    client.post(f"/tournaments/{tid}/rounds/2/results", data={f"result_{g.id}": "1-0"},
+                follow_redirects=False)
+    assert _feedback(client.get(f"/tournaments/{tid}?round=1").text) == ""
+
+
+def test_save_button_and_unsaved_counter_are_there():
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "round_robin", 4)
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    page = client.get(f"/tournaments/{tid}").text
+    assert 'id="save-results"' in page and 'id="unsaved-note" hidden' in page

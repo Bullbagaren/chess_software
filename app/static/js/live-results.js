@@ -25,6 +25,44 @@
     return select.value !== (OPTION_VALUE[row.dataset.result] || "");
   }
 
+  // ---- Unsaved changes (arbiters): mark edited rows, count them next to Save, warn on leaving
+  const saveButton = document.getElementById("save-results");
+  const unsavedNote = document.getElementById("unsaved-note");
+  let submitting = false;
+
+  function editedCount() {
+    let count = 0;
+    for (const row of rows()) {
+      const select = row.querySelector("select");
+      const edited = Boolean(select) && editedHere(row, select);
+      row.classList.toggle("is-edited", edited);
+      if (edited) count += 1;
+    }
+    return count;
+  }
+
+  function showUnsaved() {
+    if (!unsavedNote) return;
+    const count = editedCount();
+    unsavedNote.hidden = count === 0;
+    unsavedNote.textContent = `${count} unsaved change${count !== 1 ? "s" : ""}`;
+  }
+
+  form.addEventListener("change", showUnsaved);
+  form.addEventListener("submit", () => {
+    submitting = true;
+    if (saveButton) {
+      saveButton.disabled = true; // no double saves
+      saveButton.textContent = "Saving…";
+    }
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (!submitting && editedCount() > 0) {
+      event.preventDefault(); // the browser asks "Leave site? Changes may not be saved"
+      event.returnValue = "";
+    }
+  });
+
   function apply(row, game) {
     const select = row.querySelector("select");
     if (select) {
@@ -97,6 +135,7 @@
         if (changed) {
           showProgress(data.missing);
           showTournamentMissing(data.tournament_missing);
+          showUnsaved();
           if (note) note.hidden = false; // the standings below need a reload
         }
       }
@@ -117,7 +156,15 @@
     if (!document.hidden) poll();
   });
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) poll(); // restored from the back/forward cache
+    if (!event.persisted) return;
+    // Restored from the back/forward cache: the Save button may still say "Saving…"
+    submitting = false;
+    if (saveButton) {
+      saveButton.disabled = false;
+      saveButton.textContent = "Save results";
+    }
+    showUnsaved();
+    poll();
   });
   schedule();
 })();

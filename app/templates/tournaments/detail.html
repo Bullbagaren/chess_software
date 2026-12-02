@@ -122,6 +122,17 @@
       {% endif %}
     </div>
 
+    {% set fb = results_feedback if results_feedback and results_feedback.round == r.number else none %}
+    {% if fb %}
+    <div class="results-feedback padded-x">
+      <div class="flash flash-{{ fb.kind }}" id="results-feedback" tabindex="-1"
+           role="{{ 'alert' if fb.kind == 'error' else 'status' }}">
+        <span class="flash-icon" aria-hidden="true">{{ {"error": "!", "info": "i"}.get(fb.kind, "✓") }}</span>
+        <span>{{ fb.text }}</span>
+      </div>
+    </div>
+    {% endif %}
+
     <p class="live-note padded-x" id="live-note" hidden role="status">
       <span>New results have come in. The standings update when you reload.</span>
       <a class="btn btn-ghost btn-sm" href="/tournaments/{{ t.id }}?round={{ r.number }}#rounds">Reload</a>
@@ -142,7 +153,7 @@
           </thead>
           <tbody>
             {% for g in r.games %}
-            <tr class="{{ 'is-missing' if not g.is_bye and not g.result }}"{% if not g.is_bye %} data-game-id="{{ g.id }}" data-result="{{ g.result or '' }}"{% endif %}>
+            <tr class="{{ 'is-missing' if not g.is_bye and not g.result }}{{ ' just-updated' if fb and g.id in fb.games }}"{% if not g.is_bye %} data-game-id="{{ g.id }}" data-result="{{ g.result or '' }}"{% endif %}>
               <td class="nowrap">{{ g.seat }}</td>
               <td class="right">{{ g.white.name }}{% if g.white.team %} <span class="subtle small">({{ g.white.team }})</span>{% endif %}</td>
               <td class="center">
@@ -166,8 +177,9 @@
         </table>
       </div>
       {% if is_arbiter %}
-      <div class="form-actions padded">
-        <button class="btn btn-primary" type="submit">Save results</button>
+      <div class="form-actions padded results-actions">
+        <button class="btn btn-primary" type="submit" id="save-results">Save results</button>
+        <span class="unsaved-note" id="unsaved-note" hidden aria-live="polite"></span>
       </div>
       {% endif %}
     </form>

@@ -1382,3 +1382,16 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .games-table tr.just-updated td { animation: result-arrived 2.5s ease-out; }
 @keyframes result-arrived { from { background: var(--accent-soft); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .games-table tr.just-updated td { animation: none; } }
+
+/* Saving results: feedback in the round itself */
+.results-feedback { margin: 0 0 12px; }
+.results-feedback .flash { font-size: 0.95rem; }
+.results-feedback .flash:focus { outline: none; }
+.flash-success { border-color: #0ca30c; }
+.flash-info .flash-icon { background: var(--focus); }
+.results-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--btn-gap); }
+.unsaved-note { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.unsaved-note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--focus); }
+.unsaved-note[hidden] { display: none; }
+.games-table tr.is-edited td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
+.games-table tr.is-edited .result-select { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }

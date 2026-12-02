@@ -53,7 +53,17 @@ def test_slip_per_board_with_white_left_and_codes_in_order():
         payloads = re.findall(r'data-payload="([^"]+)"', slip)
         assert payloads == [f"3-1 G{gid}", f"2-2 G{gid}", f"1-3 G{gid}"]
         assert slip.count("<svg") == 3
-    assert "Byes" in page  # the player without an opponent is listed, without codes
+    # The player without an opponent gets a slip too: told they have a bye, no codes
+    (bye,) = re.findall(r'<article class="slip slip-bye".*?</article>', page, flags=re.S)
+    with SessionLocal() as db:
+        rnd = db.query(Round).filter_by(tournament_id=tid, number=1).one()
+        (bye_game,) = [g for g in rnd.games if g.is_bye]
+        bye_name, bye_table = bye_game.white.name, bye_game.table
+    assert f'<div class="player-name">{bye_name}</div>' in bye
+    words = " ".join(re.sub(r"<[^>]+>", "", bye).split())
+    assert f"Table {bye_table} · Bye" in words and "you get 3 points." in words
+    assert "<svg" not in bye and "data-payload" not in bye
+    assert "5 boards + 1 bye" in page
 
 
 def test_print_button_and_access():
@@ -93,3 +103,14 @@ def test_codes_scan_back_to_their_result():
         buffer.seek(0)
         (found,) = zxingcpp.read_barcodes(Image.open(buffer))
         assert scoresheets.parse_payload(found.text) == (label, game.id)
+
+
+def test_bye_slip_in_other_formats_shows_their_points():
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "round_robin", 5)  # odd: one bye each round
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    page = text(client.get(f"/tournaments/{tid}/rounds/1/print"))
+    (bye,) = re.findall(r'<article class="slip slip-bye".*?</article>', page, flags=re.S)
+    words = " ".join(re.sub(r"<[^>]+>", "", bye).split())
+    assert "you get 1 point." in words and "Table" not in words

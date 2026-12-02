@@ -1395,3 +1395,19 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .unsaved-note[hidden] { display: none; }
 .games-table tr.is-edited td:first-child { box-shadow: inset 3px 0 0 var(--focus); }
 .games-table tr.is-edited .result-select { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+
+/* Public tournament pages (no login) */
+.public-page .container { padding-top: 28px; }
+.public-head { margin-bottom: 20px; }
+.public-head h1 { margin: 0; }
+.public-head .subtle { margin: 4px 0 0; font-weight: 600; }
+.public-empty { padding: 24px; }
+.public-empty h1 { margin-top: 0; }
+@media (max-width: 600px) {
+  /* Phones: the pairings fit the screen (teams are in the standings below) */
+  .public-page .container { padding: 18px 10px 40px; gap: 16px; }
+  .public-page .card-head.padded { padding: 14px 12px; }
+  .public-page .games-table th, .public-page .games-table td { padding-left: 6px; padding-right: 6px; }
+  .public-page .games-table .col-result { width: auto; }
+  .public-page .games-table .team-tag { display: none; }
+}

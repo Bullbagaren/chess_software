@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "tournaments/_standings.html" as st %}
 {% import "tournaments/_macros.html" as tm with context %}
 
 {% block title %}{{ t.name }} · Chess Software{% endblock %}
@@ -26,6 +27,10 @@
     {% if t.location %}<p class="subtle">{{ t.location }}</p>{% endif %}
   </div>
   <div class="head-actions">
+    {% if is_arbiter %}
+    <a class="btn btn-ghost" href="/public/tournaments/{{ t.id }}" target="_blank" rel="noopener"
+       title="Pairings, results and standings anyone can see without logging in">Public page ↗</a>
+    {% endif %}
     {{ tm.modify_button(t, size="", style="btn-ghost") }}
     {% if can_pair and t.format in pairable_formats and not missing_warning %}
       <div class="pair-action">
@@ -186,127 +191,11 @@
   {% endif %}
 </section>
 
-{# ---------- Players / scoreboard ---------- #}
-{# Before round 1 this is the seeded player list; once rounds exist it is the scoreboard. #}
-{% set board = t.paired_rounds | length > 0 %}
-{% set show_team = t.is_team_event or t.team_count %}
-{% set show_table = t.players | selectattr("table") | list %}
-
-{% if board and t.is_team_event and standings.teams %}
-<section class="card table-card" aria-labelledby="teams-title">
-  <div class="card-head padded">
-    <h2 id="teams-title">Team standings <span class="count">{{ standings.teams | length }}</span></h2>
-    <span class="subtle small">Sum of the team members' points</span>
-  </div>
-  <div class="table-scroll">
-    <table class="table standings-table">
-      <thead>
-        <tr>
-          <th scope="col" class="num col-rank">#</th>
-          <th scope="col">Team</th>
-          <th scope="col" class="num">Players</th>
-          <th scope="col" class="num">Games</th>
-          <th scope="col" class="num col-points">Points</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for team in standings.teams %}
-        <tr class="{{ 'is-leader' if team.rank == 1 and standings.has_results }}">
-          <td class="num rank">{{ team.rank }}</td>
-          <td>{{ team.team }}</td>
-          <td class="num">{{ team.players }}</td>
-          <td class="num">{{ team.played }}</td>
-          <td class="num points">{{ team.points | points }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
+{# ---------- Team standings and players / scoreboard (shared with the public page) ---------- #}
+{% if t.paired_rounds and t.is_team_event and standings.teams %}
+{{ st.team_standings(standings) }}
 {% endif %}
-
-<section class="card table-card" id="standings" aria-labelledby="players-title">
-  <div class="card-head padded">
-    <h2 id="players-title">{{ "Standings" if board else "Players" }} <span class="count">{{ t.players | length }}</span></h2>
-    {% if board %}
-    <span class="subtle small">
-      After round {{ t.paired_rounds | length }}
-      {% if standings.pending %}· <span class="pair-note"><span class="warn-dot" aria-hidden="true"></span>{{ standings.pending }} game{{ "s" if standings.pending != 1 }} without a result not counted yet</span>{% endif %}
-    </span>
-    {% endif %}
-  </div>
-  {% if board and standings.by_table %}
-  <p class="subtle small padded-x standings-note">
-    Each table is its own Monrad group. <strong>Pos.</strong> is the player's position at their table —
-    score group first, then the order from before the previous round — and it is the order the next round
-    is paired from, so no two players share a place.
-  </p>
-  {% endif %}
-  {% set show_table = show_table and not (board and standings.by_table) %}{# shown as group headers instead #}
-  <div class="table-scroll">
-    <table class="table standings-table">
-      <thead>
-        <tr>
-          {% if board and standings.by_table %}
-          <th scope="col" class="num col-rank"><abbr title="Monrad position at the table">Pos.</abbr></th>
-          {% elif board %}
-          <th scope="col" class="num col-rank">#</th>
-          {% else %}
-          <th scope="col" class="num col-narrow">Seed</th>
-          {% endif %}
-          <th scope="col">Name</th>
-          {% if show_team %}<th scope="col">{{ t.team_label }}</th>{% endif %}
-          {% if show_table %}<th scope="col" class="num col-narrow hide-sm">Table</th>{% endif %}
-          <th scope="col" class="num hide-sm">Rating</th>
-          {% if board %}
-          <th scope="col" class="num">Games</th>
-          <th scope="col" class="num nowrap hide-sm" title="Wins / draws / losses">W / D / L</th>
-          {% if standings.tiebreak_label %}
-          <th scope="col" class="num"><abbr title="{{ standings.tiebreak_help }}">{{ standings.tiebreak_label }}</abbr></th>
-          {% endif %}
-          <th scope="col" class="num col-points">Points</th>
-          {% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% if board %}
-          {% for row in standings.rows %}
-          {% set p = row.player %}
-          {% if standings.by_table and (loop.first or p.table != standings.rows[loop.index0 - 1].player.table) %}
-          <tr class="table-group">
-            <th colspan="99" scope="rowgroup">{{ "Table " ~ p.table if p.table else "Not seated yet" }}</th>
-          </tr>
-          {% endif %}
-          <tr class="{{ ['is-leader' if row.rank == 1 and standings.has_results, 'is-withdrawn' if not row.player.is_active] | select | join(' ') }}">
-            <td class="num rank">{{ row.rank }}</td>
-            <td>{{ p.name }}{% if p.user_id %} <span class="role-badge" title="Registered user on this server">member</span>{% endif %}{% if not p.is_active %} <span class="role-badge withdrawn-badge" title="Left the tournament — not paired any more">withdrawn</span>{% endif %}</td>
-            {% if show_team %}<td class="subtle">{{ p.team or "—" }}</td>{% endif %}
-            {% if show_table %}<td class="num hide-sm">{{ p.table or "—" }}</td>{% endif %}
-            <td class="num subtle hide-sm">{{ p.rating or "—" }}</td>
-            <td class="num">
-              {{ row.played }}{% if row.byes %} <span class="subtle small" title="Byes">+{{ row.byes }} bye</span>{% endif %}
-              {% if row.pending %}<span class="warn-dot" title="{{ row.pending }} game{{ 's' if row.pending != 1 }} without a result"></span>{% endif %}
-            </td>
-            <td class="num nowrap subtle hide-sm">{{ row.wins }} / {{ row.draws }} / {{ row.losses }}</td>
-            {% if standings.tiebreak_label %}<td class="num subtle">{{ row.tiebreak | points }}</td>{% endif %}
-            <td class="num points">{{ row.points | points }}</td>
-          </tr>
-          {% endfor %}
-        {% else %}
-          {% for p in t.players %}
-          <tr>
-            <td class="num">{{ p.seed }}</td>
-            <td>{{ p.name }}{% if p.user_id %} <span class="role-badge" title="Registered user on this server">member</span>{% endif %}{% if not p.is_active %} <span class="role-badge withdrawn-badge" title="Left the tournament — not paired any more">withdrawn</span>{% endif %}</td>
-            {% if show_team %}<td class="subtle">{{ p.team or "—" }}</td>{% endif %}
-            {% if show_table %}<td class="num hide-sm">{{ p.table or "—" }}</td>{% endif %}
-            <td class="num">{{ p.rating or "—" }}</td>
-          </tr>
-          {% endfor %}
-        {% endif %}
-      </tbody>
-    </table>
-  </div>
-</section>
+{{ st.player_standings(t, standings) }}
 
 {% if can_manage_tournaments(current_user) %}
 <section class="card danger-zone" aria-labelledby="remove-title">

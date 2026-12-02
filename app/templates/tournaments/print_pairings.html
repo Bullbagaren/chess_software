@@ -55,9 +55,9 @@
   .code svg { width: 26mm; height: 26mm; display: block; }
   .code-label { font-size: 12pt; font-weight: 700; margin-top: .5mm; }
 
-  .byes { break-inside: avoid; margin-top: 6mm; }
-  .byes h2 { font-size: 12pt; margin: 0 0 2mm; }
-  .byes ul { margin: 0; padding-left: 5mm; }
+  .bye-body { text-align: center; padding: 2mm 0 3mm; }
+  .bye-text { margin: 3mm auto 0; max-width: 130mm; font-size: 11pt; }
+  .bye-text strong { white-space: nowrap; }
 
   @media print {
     body { background: #fff; }
@@ -70,7 +70,9 @@
 <div class="toolbar">
   <button type="button" onclick="window.print()">Print</button>
   <a href="/tournaments/{{ t.id }}?round={{ round.number }}#rounds">← Back to the tournament</a>
-  <span class="hint">{{ slips | length }} board{{ "s" if slips | length != 1 }} · cut along the dashed lines</span>
+  {% set boards = slips | rejectattr("is_bye") | list | length %}
+  {% set bye_count = slips | selectattr("is_bye") | list | length %}
+  <span class="hint">{{ boards }} board{{ "s" if boards != 1 }}{% if bye_count %} + {{ bye_count }} bye{{ "s" if bye_count != 1 }}{% endif %} · cut along the dashed lines</span>
 </div>
 
 <main class="sheet">
@@ -84,6 +86,22 @@
     {% if t.is_team_event and g.table %}<h1 class="group-title">Table {{ g.table }} — round {{ round.number }}</h1>{% endif %}
     {% set ns.table = g.table %}
   {% endif %}
+  {% if slip.is_bye %}
+  <article class="slip slip-bye" aria-label="Bye: {{ g.white.name }}">
+    <div class="slip-head">
+      <strong>{% if g.table %}Table {{ g.table }} · {% endif %}Bye</strong>
+      <span>{{ t.name }} · Round {{ round.number }}</span>
+    </div>
+    <div class="bye-body">
+      <div class="player-name">{{ g.white.name }}</div>
+      {% if g.white.team %}<div class="player-team">{{ g.white.team }}</div>{% endif %}
+      <p class="bye-text">
+        You have a <strong>bye</strong> in round {{ round.number }}: you don't play this round,
+        and you get <strong>{{ bye_points | points }} point{{ "s" if bye_points != 1 }}</strong>.
+      </p>
+    </div>
+  </article>
+  {% else %}
   <article class="slip" aria-label="{{ g.seat }}">
     <div class="slip-head">
       <strong>{% if g.table %}Table {{ g.table }} · Board {{ g.board }}{% else %}Board {{ g.board }}{% endif %}</strong>
@@ -113,16 +131,11 @@
       {% endfor %}
     </div>
   </article>
+  {% endif %}
   {% if loop.last %}</section>{% endif %}
 {% endfor %}
 
-{% if byes %}
-  <section class="byes">
-    <h2>Byes — round {{ round.number }}</h2>
-    <ul>{% for g in byes %}<li>{{ g.white.name }}{% if g.white.team %} ({{ g.white.team }}){% endif %}</li>{% endfor %}</ul>
-  </section>
-{% endif %}
-{% if not slips and not byes %}<p>No games in this round.</p>{% endif %}
+{% if not slips %}<p>No games in this round.</p>{% endif %}
 </main>
 </body>
 </html>

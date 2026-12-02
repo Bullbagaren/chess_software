@@ -50,16 +50,23 @@ class Code:
 @dataclass(frozen=True)
 class Slip:
     game: Game
-    codes: tuple[Code, Code, Code]  # under White, middle, under Black
+    codes: tuple[Code, ...]  # under White, middle, under Black; none for a bye
+
+    @property
+    def is_bye(self) -> bool:
+        return not self.codes
 
 
-def slips(tournament: Tournament, rnd: Round) -> tuple[list[Slip], list[Game]]:
-    """One slip per played game (in board order) and the byes, which need no codes."""
+def slips(tournament: Tournament, rnd: Round) -> list[Slip]:
+    """One slip per game in board order, byes included (so each table's slips stay together).
+
+    A bye's slip tells the player they don't play; it has no codes (no result to scan).
+    """
     labels = tournament.result_labels
-    played, byes = [], []
+    played = []
     for game in rnd.games:
         if game.is_bye or game.black is None:
-            byes.append(game)
+            played.append(Slip(game, ()))
             continue
         codes = []
         for result in SLIP_RESULTS:
@@ -68,4 +75,4 @@ def slips(tournament: Tournament, rnd: Round) -> tuple[list[Slip], list[Game]]:
             payload = qr_payload(game, label.replace("½", "1/2"))
             codes.append(Code(label, payload, qr_svg(payload)))
         played.append(Slip(game, tuple(codes)))
-    return played, byes
+    return played

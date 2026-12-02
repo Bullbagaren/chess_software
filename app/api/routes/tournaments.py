@@ -272,11 +272,12 @@ def print_pairings(
     rnd = next((r for r in tournament.paired_rounds if r.number == number), None)
     if rnd is None:
         raise HTTPException(status_code=404, detail="Round not found")
-    slips, byes = scoresheets.slips(tournament, rnd)
+    slips = scoresheets.slips(tournament, rnd)
     return templates.TemplateResponse(
         request,
         "tournaments/print_pairings.html",
-        {"t": tournament, "round": rnd, "slips": slips, "byes": byes},
+        {"t": tournament, "round": rnd, "slips": slips,
+         "bye_points": standings.bye_points(tournament.format)},
     )
 
 

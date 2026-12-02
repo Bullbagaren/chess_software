@@ -1,0 +1,80 @@
+{% extends "public/_layout.html" %}
+{% import "tournaments/_standings.html" as st %}
+
+{% block title %}{{ t.name }}{% endblock %}
+
+{% block content %}
+<header class="public-head">
+  <h1>{{ t.name }}</h1>
+  <p class="subtle">
+    {% if t.status == "finished" %}Final results
+    {% elif current_round %}Round {{ current_round.number }}{% if t.rounds %} of {{ t.rounds }}{% endif %}
+    {% elif started %}Starting soon
+    {% endif %}
+  </p>
+</header>
+
+{% if not started %}
+<section class="card public-empty">
+  <p>This tournament hasn't started yet. Pairings and standings appear here once round 1 has been paired.</p>
+</section>
+
+{% elif not selected_round %}
+<section class="card public-empty">
+  <p>Round 1 hasn't been paired yet. Pairings and standings appear here once it has.</p>
+</section>
+
+{% else %}
+{# ---------- Pairings and results, round by round (current round first) ---------- #}
+{% set r = selected_round %}
+<section class="card table-card" id="rounds" aria-labelledby="rounds-title">
+  <div class="card-head padded">
+    <h2 id="rounds-title">
+      {% if r.number == current_round.number and t.status != "finished" %}Current round · {% endif %}Round {{ r.number }}
+    </h2>
+    {% if t.paired_rounds | length > 1 %}
+    <nav class="round-tabs" aria-label="Rounds">
+      <span class="round-tabs-label" aria-hidden="true">Round</span>
+      {% for rr in t.paired_rounds %}
+        <a href="/public/tournaments/{{ t.id }}?round={{ rr.number }}#rounds"
+           {% if rr.number == r.number %}aria-current="page"{% endif %}
+           aria-label="Round {{ rr.number }}">{{ rr.number }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+  <div class="table-scroll">
+    <table class="table games-table">
+      <thead>
+        <tr>
+          <th scope="col" class="col-narrow">{{ "Table · Board" if t.is_team_event else "Board" }}</th>
+          <th scope="col" class="right">White</th>
+          <th scope="col" class="center col-result">Result</th>
+          <th scope="col">Black</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for g in r.games %}
+        <tr>
+          <td class="nowrap">{{ g.seat }}</td>
+          <td class="right">{{ g.white.name }}{% if g.white.team %} <span class="subtle small team-tag">({{ g.white.team }})</span>{% endif %}</td>
+          <td class="center">
+            {% if g.is_bye %}<span class="subtle">bye</span>
+            {% elif g.result %}<strong>{{ t.result_labels.get(g.result, g.result) }}</strong>
+            {% else %}<span class="subtle" title="Not finished yet">–</span>{% endif %}
+          </td>
+          <td>{% if g.black %}{{ g.black.name }}{% if g.black.team %} <span class="subtle small team-tag">({{ g.black.team }})</span>{% endif %}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{# ---------- Standings ---------- #}
+{% if t.is_team_event and standings.teams %}
+{{ st.team_standings(standings) }}
+{% endif %}
+{{ st.player_standings(t, standings, public=True) }}
+{% endif %}
+{% endblock %}

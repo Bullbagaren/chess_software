@@ -16,7 +16,7 @@ from app.database import SessionLocal
 from app.models import User
 
 PUBLIC_PATHS = {"/login", "/logout", "/health", "/register"}  # /register: first admin only
-PUBLIC_PREFIXES = ("/static/",)
+PUBLIC_PREFIXES = ("/static/", "/public/")  # /public/: tournament pages for spectators
 PASSWORD_CHANGE_PATH = "/account/new-password"
 
 

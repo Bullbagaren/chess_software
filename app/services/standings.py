@@ -29,6 +29,11 @@ POINT_SYSTEMS = {
 }
 STANDARD_POINTS = (1.0, 0.5, 0.0, 1.0)
 
+
+def bye_points(fmt: TournamentFormat | str) -> float:
+    """Points a bye is worth in this format (as counted in the standings)."""
+    return POINT_SYSTEMS.get(TournamentFormat(fmt), STANDARD_POINTS)[3]
+
 TIEBREAK_LABELS = {
     TournamentFormat.SWISS: ("Buchholz", "Sum of the opponents' points"),
     TournamentFormat.ROUND_ROBIN: (

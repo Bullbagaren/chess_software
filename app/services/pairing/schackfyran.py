@@ -127,10 +127,11 @@ def layout_sizes(player_count: int, layout: Sequence[tuple[str, int]]) -> list[t
 
     layout: (label, boards) per table, in the order tables should be used (A, B, C, ...).
 
-    Uses the tables in order and only as many as needed (fuller tables give Monrad more
-    opponents), then spreads the players over those tables in proportion to their boards:
-    an even number per table, never more than 2 × boards, plus one odd player out (the
-    bye) on the table with the most room. Returns (label, players) for the tables used.
+    Uses every table (the arbiter set up this many tables), spreading the players over
+    them in proportion to their boards: an even number per table, never more than
+    2 × boards, plus one odd player out (the bye) on the table with the most room. Only
+    when there are fewer pairs than tables do the last tables stay empty.
+    Returns (label, players) for the tables used.
     """
     if player_count < 2:
         raise PairingError("Need at least 2 players.")
@@ -143,12 +144,7 @@ def layout_sizes(player_count: int, layout: Sequence[tuple[str, int]]) -> list[t
             f"{'s' if pairs_needed - available != 1 else ''} or another table."
         )
 
-    used = 0
-    capacity = 0
-    while capacity < pairs_needed:  # fewest tables (in order) that seat everyone
-        capacity += layout[used][1]
-        used += 1
-    chosen = list(layout[:used])
+    chosen = list(layout[:pairs_needed])  # at least one pair per table
 
     pairs = [0] * len(chosen)
     for _ in range(pairs_needed):  # one pair at a time to the table with the most room left
@@ -183,12 +179,12 @@ def assign_tables(
       players_per_table  a wanted table size (rounded to fit)
       table_count        an exact number of tables
       table_layout       the real hall: (label, boards) per table, e.g. [("A", 5), ("B", 6)]
-                         — see layout_sizes()
+                         — every table is used, see layout_sizes()
     Give `rounds` too: tables are then merged (fewer, larger tables) until the smallest
     has at least rounds + MIN_TABLE_MARGIN players, so the Monrad pairing doesn't run out
     of opponents late in the tournament. With boards_per_table, merging never goes past
     the boards available — the board limit wins over the margin. A table_layout is used
-    as given (it already fills as few tables as possible).
+    as given.
     Returns {table label: players in start-number order}.
     """
     sizing = (boards_per_table, players_per_table, table_count, table_layout)

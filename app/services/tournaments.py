@@ -24,6 +24,7 @@ MIN_PLAYERS = 2
 MAX_PLAYERS = 1000
 MAX_ROUNDS = 30
 MAX_BOARDS_PER_TABLE = 200
+MAX_TABLES = 200
 TABLE_LABEL_RE = re.compile(r"^[A-Za-z0-9]{1,10}$")
 
 
@@ -91,6 +92,27 @@ def layout_capacity_error(player_count: int, layout: list[tuple[str, int]]) -> s
     return None
 
 
+def table_count_error(player_count: int, tables: int, rounds: int | None) -> str | None:
+    """A message if this many tables can't work for the players and rounds.
+
+    Every table needs a pair of players, and Monrad needs at least rounds + 1 players at
+    a table so nobody meets the same opponent twice.
+    """
+    pairs = player_count // 2
+    if tables > pairs:
+        return f"{player_count} players fill at most {max(pairs, 1)} table{'s' if pairs != 1 else ''}."
+    if rounds:
+        smallest = 2 * (pairs // tables)
+        if smallest < rounds + 1:
+            most = max(t for t in range(1, tables + 1) if t == 1 or 2 * (pairs // t) >= rounds + 1)
+            return (
+                f"With {rounds} rounds every table needs at least {rounds + 1} players, but "
+                f"{tables} tables would get only {smallest}. Use at most {most} "
+                f"table{'s' if most != 1 else ''} for {player_count} players."
+            )
+    return None
+
+
 @dataclass
 class PlayerEntry:
     name: str
@@ -136,6 +158,7 @@ def create_tournament(
     location: str = "",
     rounds: str = "",
     boards_per_table: str = "",
+    table_count: str = "",
     table_labels: list[str] | None = None,
     table_boards: list[str] | None = None,
     players: list[PlayerEntry],
@@ -228,27 +251,44 @@ def create_tournament(
     if fmt and round_count is None:
         round_count = default_rounds(fmt, len(cleaned))
 
-    # Boards per table: required where a table holds several boards (Schackfyran)
+    # Schackfyran tables: the form asks for the number of tables (boards per table is
+    # optional and worked out from the players when empty). Fine-tuning single tables
+    # happens on the Modify page; the service still takes a full layout too.
     boards: int | None = None
-    if fmt and fmt.tables_hold_multiple_boards:
-        value = boards_per_table.strip()
-        if not value:
-            errors["boards_per_table"] = "How many boards fit at one table?"
-        elif not value.isdigit() or not 1 <= int(value) <= MAX_BOARDS_PER_TABLE:
-            errors["boards_per_table"] = f"Between 1 and {MAX_BOARDS_PER_TABLE} boards."
-        else:
-            boards = int(value)
-
-    # Optional hall layout: the real tables with their own number of boards (Schackfyran)
     layout: list[tuple[str, int]] = []
     if fmt and fmt.tables_hold_multiple_boards:
-        try:
-            layout = parse_table_layout(table_labels or [], table_boards or [])
-        except ValueError as exc:
-            errors["tables"] = str(exc)
-        else:
-            if "players" not in errors and (problem := layout_capacity_error(len(cleaned), layout)):
-                errors["tables"] = problem
+        count_raw, boards_raw = table_count.strip(), boards_per_table.strip()
+        if boards_raw:
+            if not boards_raw.isdigit() or not 1 <= int(boards_raw) <= MAX_BOARDS_PER_TABLE:
+                errors["boards_per_table"] = f"Between 1 and {MAX_BOARDS_PER_TABLE} boards."
+            else:
+                boards = int(boards_raw)
+        if count_raw:
+            if not count_raw.isdigit() or not 1 <= int(count_raw) <= MAX_TABLES:
+                errors["table_count"] = f"Between 1 and {MAX_TABLES} tables."
+            elif "players" not in errors and "boards_per_table" not in errors:
+                count = int(count_raw)
+                if problem := table_count_error(len(cleaned), count, round_count):
+                    errors["table_count"] = problem
+                else:
+                    pairs = len(cleaned) // 2
+                    if boards is None:
+                        boards = max(1, math.ceil(pairs / count))
+                    layout = [(schackfyran.table_label(i), boards) for i in range(count)]
+                    if problem := layout_capacity_error(len(cleaned), layout):
+                        errors["boards_per_table"] = problem
+        elif table_labels or table_boards:
+            try:
+                layout = parse_table_layout(table_labels or [], table_boards or [])
+            except ValueError as exc:
+                errors["tables"] = str(exc)
+            else:
+                if "players" not in errors and (
+                    problem := layout_capacity_error(len(cleaned), layout)
+                ):
+                    errors["tables"] = problem
+        if not count_raw and not layout and boards is None and "boards_per_table" not in errors:
+            errors["table_count"] = "How many tables are there?"
 
     if errors:
         raise TournamentError(errors)

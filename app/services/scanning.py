@@ -1,6 +1,7 @@
 """Entering results by scanning the QR codes on printed pairing slips.
 
-A code holds the result as printed and the game, e.g. ``3-1 G42`` (see scoresheets).
+A code holds the result as printed, the game and who was printed as White, e.g.
+``3-1 G42 W17`` (see scoresheets).
 A scan never silently overwrites a different result that is already saved: it reports a
 conflict, and the functionary can then choose to replace it.
 """
@@ -13,7 +14,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from app.models import Game, Tournament, TournamentStatus
-from app.services.rounds import sync_finished
+from app.services.rounds import flip_result, sync_finished
 from app.services.scoresheets import parse_payload
 
 
@@ -87,12 +88,18 @@ def record(db: Session, code: str, *, replace: bool = False) -> ScanOutcome:
     parsed = parse_payload(code)
     if parsed is None:
         raise ScanError("That isn't a result code from a printed pairing slip.")
-    label, game_id = parsed
-    game = _find_game(db, game_id)
+    game = _find_game(db, parsed.game_id)
     tournament = game.round.tournament
-    result = _result_for_label(tournament, label)
+    result = _result_for_label(tournament, parsed.label)
     if result is None:
-        raise ScanError(f"“{label}” is not a result in {tournament.name}.")
+        raise ScanError(f"“{parsed.label}” is not a result in {tournament.name}.")
+    # The slip's labels are from the side printed as White. If the arbiter has swapped the
+    # colours since printing, that player is now Black: turn the result round.
+    if parsed.white_id is not None and parsed.white_id != game.white_id:
+        if parsed.white_id != game.black_id:
+            raise ScanError("This slip is for other players than the game now has. "
+                            "Print new slips for this round.")
+        result = flip_result(result)
 
     previous = game.result
     if previous == result:

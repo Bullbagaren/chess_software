@@ -104,7 +104,7 @@
             {% if show_table %}<td class="num hide-sm">{{ p.table or "—" }}</td>{% endif %}
             <td class="num subtle hide-sm">{{ p.rating or "—" }}</td>
             <td class="num">
-              {{ row.played }}{% if row.byes %} <span class="subtle small" title="Byes">+{{ row.byes }} bye</span>{% endif %}
+              {{ row.played }}{% if row.byes %} <span class="subtle small" title="Byes count as wins">(incl. {{ row.byes }} bye{{ 's' if row.byes != 1 }})</span>{% endif %}
               {% if row.pending %}<span class="warn-dot" title="{{ row.pending }} game{{ 's' if row.pending != 1 }} without a result"></span>{% endif %}
             </td>
             <td class="num nowrap subtle hide-sm">{{ row.wins }} / {{ row.draws }} / {{ row.losses }}</td>

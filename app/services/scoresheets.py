@@ -2,9 +2,10 @@
 
 Each board gets one slip: White on the left, Black on the right, and three QR codes —
 under White, in the middle and under Black. Scanning one gives the result it stands for
-(in Schackfyran: 3-1, 2-2 or 1-3) followed by the game it belongs to, e.g. ``3-1 G42``.
-A bare "3-1" would not say *which* game was won, so the game number travels along; the
-scanner can read the result from the start and the game from the end.
+(in Schackfyran: 3-1, 2-2 or 1-3) followed by the game it belongs to and the player
+printed as White, e.g. ``3-1 G42 W17``. A bare "3-1" would not say *which* game was won,
+so the game number travels along; the White player lets a scan stay correct when the
+arbiter has swapped the colours after printing.
 """
 
 from __future__ import annotations
@@ -20,18 +21,32 @@ from app.services.pairing import Result
 # Left to right on the slip: White wins, draw, Black wins
 SLIP_RESULTS = (Result.WHITE_WIN, Result.DRAW, Result.BLACK_WIN)
 
-PAYLOAD_PATTERN = re.compile(r"^(?P<label>\S+) G(?P<game_id>\d+)$")
+# "W17" (the player printed on the White side) was added later; older slips lack it
+PAYLOAD_PATTERN = re.compile(r"^(?P<label>\S+) G(?P<game_id>\d+)(?: W(?P<white_id>\d+))?$")
+
+
+@dataclass(frozen=True)
+class ParsedCode:
+    label: str  # the result as printed, from the White side's view: "3-1"
+    game_id: int
+    white_id: int | None  # who was printed as White; None on slips from before this existed
 
 
 def qr_payload(game: Game, label: str) -> str:
-    """What a QR code contains: the result as printed, then the game, e.g. ``"3-1 G42"``."""
-    return f"{label} G{game.id}"
+    """What a QR code contains: the result as printed, the game, and who was printed as
+    White, e.g. ``"3-1 G42 W17"``. The last part keeps old slips right if the arbiter
+    swaps the colours afterwards (the players sat the wrong way round)."""
+    return f"{label} G{game.id} W{game.white_id}"
 
 
-def parse_payload(text: str) -> tuple[str, int] | None:
-    """The reverse of qr_payload: ``"3-1 G42"`` → ``("3-1", 42)``; None for anything else."""
+def parse_payload(text: str) -> ParsedCode | None:
+    """The reverse of qr_payload: ``"3-1 G42 W17"`` → ``ParsedCode("3-1", 42, 17)``;
+    None for anything else."""
     match = PAYLOAD_PATTERN.match(text.strip())
-    return (match["label"], int(match["game_id"])) if match else None
+    if not match:
+        return None
+    white = match["white_id"]
+    return ParsedCode(match["label"], int(match["game_id"]), int(white) if white else None)
 
 
 def qr_svg(text: str) -> str:

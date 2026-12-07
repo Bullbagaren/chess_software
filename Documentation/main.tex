@@ -1,0 +1,188 @@
+% Chess Software — documentation
+% Build: latexmk -pdf main.tex   (or pdflatex main.tex twice, for the table of contents)
+
+\documentclass[a4paper, 11pt, parskip=half, toc=bibliography]{scrreprt}
+
+% ---------- Language, fonts, encoding ----------
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{csquotes}
+
+% ---------- Content ----------
+\usepackage{graphicx}       % screenshots: \includegraphics[width=\linewidth]{figures/...}
+\graphicspath{{figures/}}
+\usepackage{booktabs}       % tables with \toprule, \midrule, \bottomrule
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}       % commands and configuration files
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  backgroundcolor=\color{black!3},
+  rulecolor=\color{black!20},
+}
+
+% Small helpers
+\newcommand{\app}{Chess Software}
+\newcommand{\ui}[1]{\textsf{\textbf{#1}}}        % a button, menu or field in the app
+\newcommand{\file}[1]{\texttt{#1}}               % a file or folder
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{TODO:} #1}}
+
+% Must be loaded last
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={\app{} — Documentation},
+}
+
+% ---------- Title ----------
+\title{\app}
+\subtitle{Documentation}
+\author{Julius Ramshage}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+% =====================================================================
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{What the software does}
+\todo{Tournament management (round robin, Swiss, Schackfyran), game analysis,
+later Lichess/Chess.com integration.}
+
+This software is desgined to full some needs are current not met by exsiting software available. 
+The primary issue this software adresses is the lack of good pairing software for the Swedish shcackfyran, 
+were the current software for this will crash often and very few people know how to use it. This software seeks
+to adress that by providing easy to manage pairing and robust service, not only for Schackfyran but also for 
+other chess tournaments. 
+
+The other thing it seeks to adress is to make it cheaper and easier to run analysis on games. For players to get 
+analysis, they either need to be connected to the internet or pay large sums of money for software that has the capability
+to run analysis offline.
+
+
+\section{Who this document is for}
+\todo{Administrators setting up the server, arbiters running tournaments,
+functionaries scanning results.}
+
+The software is intended for anyone with some technical knowledge on docker. 
+Beyond that, the user should either be a active chessplayer, arbiter, or 
+administrator in a chess club. 
+
+
+% =====================================================================
+\chapter{Installation and setup}
+\label{ch:setup}
+
+\section{Requirements}
+\todo{Docker and Docker Compose; a computer on the same network as the phones.}
+
+\section{Starting the app}
+\begin{lstlisting}[language=bash]
+docker compose up -d --build
+\end{lstlisting}
+\todo{What runs where: the app container and the HTTPS container.}
+
+\section{HTTPS and the local network}
+\todo{The \texttt{HTTPS\_ADDRESS} setting in \file{.env}, the port, and why phones need HTTPS for the camera.}
+
+\section{Trusting the certificate on phones}
+\todo{Downloading \file{/root.crt}, or accepting the browser warning.}
+
+\section{Moving to another computer}
+\todo{Copying the project, setting \texttt{HTTPS\_ADDRESS}, rebuilding.}
+
+% =====================================================================
+\chapter{Users and roles}
+\label{ch:roles}
+
+\begin{table}[ht]
+  \centering
+  \begin{tabularx}{\linewidth}{@{}lX@{}}
+    \toprule
+    Role & Can do \\
+    \midrule
+    Admin       & \todo{} \\
+    Arbiter     & \todo{} \\
+    Functionary & Scans results from the printed pairing slips; otherwise like a player. \\
+    Player      & \todo{} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Roles and what they can do.}
+  \label{tab:roles}
+\end{table}
+
+\section{Creating and managing accounts}
+\todo{}
+
+% =====================================================================
+\chapter{Tournament formats}
+\label{ch:formats}
+
+\section{Round robin}
+\todo{Everyone plays everyone; Sonneborn-Berger tiebreak.}
+
+\section{Swiss}
+\todo{FIDE Dutch system via bbpPairings; Buchholz tiebreak; byes as FIDE intends.}
+
+\section{Schackfyran}
+\todo{Swedish team event; table draw; Monrad within tables; 3/2/1 points; byes count as a win.}
+
+% =====================================================================
+\chapter{Running a tournament}
+\label{ch:running}
+
+\section{Creating a tournament}
+\todo{Details, format, players (paste from Excel), number of tables for Schackfyran.}
+
+\section{Modifying a tournament}
+\todo{Editing players, withdrawing and reinstating, late entries, tables and boards.}
+
+\section{Pairing a round}
+\todo{}
+
+\section{Entering results}
+\todo{Saving results, live updates, the tournament finishing after the last round.}
+
+\section{Standings}
+\todo{Points, tiebreaks, team standings.}
+
+% =====================================================================
+\chapter{Pairing slips and scanning}
+\label{ch:scanning}
+
+\section{Printing pairing slips}
+\todo{One slip per board, three QR codes (White wins, draw, Black wins), bye slips.}
+
+\section{Scanning results}
+\todo{Phone camera and webcam, feedback, conflicts (Replace/Keep), undo.}
+
+% =====================================================================
+\chapter{Public pages}
+\label{ch:public}
+\todo{What is shown without logging in, and how to share the link.}
+
+% =====================================================================
+\chapter{Troubleshooting}
+\label{ch:troubleshooting}
+
+\section{The phone can't connect}
+\todo{}
+
+\section{The page is blank}
+\todo{}
+
+\section{The camera doesn't start}
+\todo{}
+
+\end{document}

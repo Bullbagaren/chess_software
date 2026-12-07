@@ -51,26 +51,34 @@
     updateBoardsAdvice(filled.length);
   }
 
-  // Mirrors tables_needed()/table_sizes() in app/services/pairing/schackfyran.py
-  const MIN_TABLE_MARGIN = 4;
+  // "20 players → 3 tables of 6–8 players (4 boards each)." Mirrors table_count_error() and
+  // layout_sizes() in the services: every table is used, players spread evenly.
+  const tablesInput = document.getElementById("table_count");
   function updateBoardsAdvice(playerCount) {
-    if (!boardsAdvice || !boardsInput) return;
-    const boards = parseInt(boardsInput.value, 10);
+    if (!boardsAdvice || !tablesInput) return;
+    const tables = parseInt(tablesInput.value, 10);
     const rounds = parseInt(roundsInput && roundsInput.value, 10);
-    if (!boards || boards < 1 || playerCount < 2) {
+    const pairs = Math.floor(playerCount / 2);
+    if (!tables || tables < 1 || playerCount < 2) {
       boardsAdvice.textContent = "";
       return;
     }
-    const tables = Math.max(1, Math.ceil(Math.floor(playerCount / 2) / boards));
-    const smallest = 2 * Math.floor(Math.floor(playerCount / 2) / tables);
-    let text = `${playerCount} players → ${tables} table${tables === 1 ? "" : "s"} of about ${smallest}–${2 * boards} players.`;
-    if (rounds && smallest < rounds + MIN_TABLE_MARGIN && tables > 1) {
-      const needBoards = Math.ceil((rounds + MIN_TABLE_MARGIN) / 2);
-      text += ` With ${rounds} rounds, tables of at least ${rounds + MIN_TABLE_MARGIN} players (${needBoards} boards) ` +
-        "make sure the pairing doesn't run out of new opponents.";
+    if (tables > pairs) {
+      boardsAdvice.textContent = `${playerCount} players fill at most ${pairs} table${pairs === 1 ? "" : "s"}.`;
+      return;
+    }
+    const boards = parseInt(boardsInput && boardsInput.value, 10) || Math.ceil(pairs / tables);
+    const smallest = 2 * Math.floor(pairs / tables);
+    const largest = 2 * Math.ceil(pairs / tables) + (playerCount % 2);
+    const range = smallest === largest ? `${smallest}` : `${smallest}–${largest}`;
+    let text = `${playerCount} players → ${tables} table${tables === 1 ? "" : "s"} of ${range} players ` +
+      `(${boards} board${boards === 1 ? "" : "s"} each).`;
+    if (rounds && smallest < rounds + 1) {
+      text += ` Too many tables for ${rounds} rounds: every table needs at least ${rounds + 1} players.`;
     }
     boardsAdvice.textContent = text;
   }
+  if (tablesInput) tablesInput.addEventListener("input", updateCount);
   if (boardsInput) boardsInput.addEventListener("input", updateCount);
   if (roundsInput) roundsInput.addEventListener("input", updateCount);
 

@@ -131,8 +131,22 @@ def test_byes_score_by_format():
     s = compute(tid)
     bye_rows = [r for r in s.rows if r.byes]
     assert len(bye_rows) == 1 and bye_rows[0].points == 1
+    # A bye counts as a win in the record too
+    (row,) = bye_rows
+    assert (row.wins, row.draws, row.losses, row.played) == (1, 0, 0, 1)
     with SessionLocal() as db:
         assert db.get(Tournament, tid).format == "round_robin"
+    page = client.get(f"/tournaments/{tid}").text
+    assert "(incl. 1 bye)" in page
+
+
+def test_schackfyran_bye_is_a_win_worth_3():
+    organizer = make_arbiter()
+    tid = make_tournament(organizer, "schackfyran", 11, rounds="3", boards_per_table="3")
+    client = client_for(organizer)
+    pair(client, tid, 1)
+    (row,) = [r for r in compute(tid).rows if r.byes]
+    assert (row.points, row.wins, row.played) == (3, 1, 1)
 
 
 def test_schackfyran_results_are_shown_as_monrad_points():

@@ -1,8 +1,9 @@
 """Scoreboard: player and team standings for a tournament.
 
 Points per format:
-  Swiss / round robin / knockout   win 1, draw ½, loss 0, bye 1
-  Schackfyran (Monrad)             win 3, draw 2, loss 1, bye BYE_POINTS (3)
+  Swiss / round robin / knockout   win 1, draw ½, loss 0
+  Schackfyran (Monrad)             win 3, draw 2, loss 1
+A bye counts as a win: the win's points, and a W in the wins / draws / losses record.
 Games without a result give no points yet; they are counted as `pending`.
 
 Tiebreaks (simplified — no virtual opponents for byes):
@@ -19,20 +20,19 @@ from app.services import rounds as rounds_service
 from app.services.pairing import Result, schackfyran
 
 POINT_SYSTEMS = {
-    # format: (win, draw, loss, bye)
+    # format: (win, draw, loss); a bye counts as a win
     TournamentFormat.SCHACKFYRAN: (
         schackfyran.WIN_POINTS,
         schackfyran.DRAW_POINTS,
         schackfyran.LOSS_POINTS,
-        schackfyran.BYE_POINTS,
     ),
 }
-STANDARD_POINTS = (1.0, 0.5, 0.0, 1.0)
+STANDARD_POINTS = (1.0, 0.5, 0.0)
 
 
 def bye_points(fmt: TournamentFormat | str) -> float:
-    """Points a bye is worth in this format (as counted in the standings)."""
-    return POINT_SYSTEMS.get(TournamentFormat(fmt), STANDARD_POINTS)[3]
+    """Points a bye is worth in this format: the same as a win."""
+    return POINT_SYSTEMS.get(TournamentFormat(fmt), STANDARD_POINTS)[0]
 
 TIEBREAK_LABELS = {
     TournamentFormat.SWISS: ("Buchholz", "Sum of the opponents' points"),
@@ -105,7 +105,7 @@ def _assign_ranks(rows: list, key) -> None:
 
 def compute(tournament: Tournament) -> Standings:
     fmt = TournamentFormat(tournament.format)
-    win, draw, loss, bye = POINT_SYSTEMS.get(fmt, STANDARD_POINTS)
+    win, draw, loss = POINT_SYSTEMS.get(fmt, STANDARD_POINTS)
     rows = {p.id: PlayerRow(player=p) for p in tournament.players}
     pending_total = 0
 
@@ -114,8 +114,10 @@ def compute(tournament: Tournament) -> Standings:
             white = rows.get(game.white_id)
             if game.is_bye:
                 if white:
+                    # A bye counts as a win: in the points and in the W / D / L record
                     white.byes += 1
-                    white.points += bye
+                    white.wins += 1
+                    white.points += win
                 continue
             black = rows.get(game.black_id)
             if not game.result:

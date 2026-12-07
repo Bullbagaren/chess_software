@@ -387,80 +387,109 @@ def test_tables_section_only_for_schackfyran():
 
 # ---------------------------------------------------------------- hall layout before the draw
 
-def create_schackfyran(client, n: int, layout: list[tuple[str, str]], boards="5", start=None):
+def create_schackfyran(client, n: int, tables="2", boards="", start=None, rounds="3"):
+    """The create form asks for the number of tables; boards per table is optional."""
     data = {
         "name": "Hall test",
         "format": "schackfyran",
         "start_date": (start or date.today()).isoformat(),
-        "rounds": "3",
+        "rounds": rounds,
+        "table_count": tables,
         "boards_per_table": boards,
         "player_name": [f"Elev {i}" for i in range(n)],
         "player_team": [f"Klass {i % 6}" for i in range(n)],
         "player_rating": [""] * n,
-        "table_label": [label for label, _ in layout],
-        "table_boards": [b for _, b in layout],
     }
     return client.post("/tournaments/new", data=data, follow_redirects=False)
 
 
-def test_create_with_hall_layout_and_draw_uses_it():
+def created_id(r) -> int:
+    assert r.status_code == 303, r.text
+    return int(r.headers["location"].rsplit("/", 1)[1])
+
+
+def set_layout(client, tid: int, layout: list[tuple[str, str]], default="5"):
+    data = {"default_boards": default, "table_label": [label for label, _ in layout],
+            "table_boards": [b for _, b in layout]}
+    return client.post(f"/tournaments/{tid}/tables", data=data)
+
+
+def test_create_asks_for_the_number_of_tables_and_the_draw_uses_them_all():
     organizer = make_arbiter()
     client = client_for(organizer)
-    r = create_schackfyran(client, 30, [("a", "5"), ("B", "6"), ("C", "4")])
-    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    page = text(client.get("/tournaments/new"))
+    assert 'name="table_count"' in page and "data-table-layout" not in page
+    tid = created_id(create_schackfyran(client, 30, tables="4"))
     with SessionLocal() as db:
-        assert get_tournament(db, tid).table_layout == [("A", 5), ("B", 6), ("C", 4)]
+        # 15 boards needed over 4 tables: 4 boards each, labelled A-D
+        assert get_tournament(db, tid).table_layout == [("A", 4), ("B", 4), ("C", 4), ("D", 4)]
+        assert get_tournament(db, tid).boards_per_table == 4
     pair(client, tid, 1)
     sizes = table_sizes(tid)
-    assert sum(sizes.values()) == 30
-    assert sizes["A"] // 2 <= 5 and sizes["B"] // 2 <= 6 and sizes.get("C", 0) // 2 <= 4
-    for g in games(tid, 1):
-        assert g.board <= {"A": 5, "B": 6, "C": 4}[g.table]
+    assert set(sizes) == {"A", "B", "C", "D"} and sum(sizes.values()) == 30
+    assert max(sizes.values()) - min(sizes.values()) <= 2
 
 
-def test_create_rejects_a_hall_that_is_too_small():
+def test_create_with_boards_per_table_given():
     client = client_for(make_arbiter())
-    r = create_schackfyran(client, 30, [("A", "5"), ("B", "6")])
-    assert r.status_code == 422
-    assert "30 players need 15 boards, but the tables have 11." in text(r)
-    assert 'value="B"' in text(r)  # the typed layout is kept
-
-
-def test_numbered_tables_work_too():
-    organizer = make_arbiter()
-    client = client_for(organizer)
-    r = create_schackfyran(client, 20, [("1", "5"), ("2", "5")])
-    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    tid = created_id(create_schackfyran(client, 20, tables="2", boards="7"))
+    with SessionLocal() as db:
+        assert get_tournament(db, tid).table_layout == [("A", 7), ("B", 7)]
     pair(client, tid, 1)
-    assert set(table_sizes(tid)) == {"1", "2"}
+    assert sorted(table_sizes(tid).values()) == [10, 10]
+
+
+def test_create_table_count_errors():
+    client = client_for(make_arbiter())
+    for tables, boards, rounds, message in (
+        ("", "", "3", "How many tables are there?"),
+        ("0", "", "3", "Between 1 and 200 tables."),
+        ("11", "", "3", "20 players fill at most 10 tables."),
+        ("4", "", "5", "With 5 rounds every table needs at least 6 players, but 4 tables would "
+                       "get only 4. Use at most 3 tables for 20 players."),
+        ("2", "4", "3", "20 players need 10 boards, but the tables have 8."),
+    ):
+        r = create_schackfyran(client, 20, tables=tables, boards=boards, rounds=rounds)
+        assert r.status_code == 422 and message in text(r), tables
+        assert f'value="{tables}"' in text(r)  # what was typed is kept
+    # 5 tables of 4 players is just enough for 3 rounds
+    assert create_schackfyran(client, 20, tables="5", rounds="3").status_code == 303
 
 
 def test_hall_layout_can_be_changed_on_the_modify_page_before_round_one():
     organizer = make_arbiter()
     client = client_for(organizer)
-    r = create_schackfyran(client, 24, [])
-    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    tid = created_id(create_schackfyran(client, 24, tables="2"))
     page = text(client.get(f"/tournaments/{tid}/edit"))
     assert "data-table-layout" in page and "Save tables" in page
+    assert 'value="A"' in page and 'value="B"' in page  # the tables from the create form
 
-    layout = {"default_boards": "5", "table_label": ["A", "B", "C", "D"],
-              "table_boards": ["4", "4", "3", "3"]}
-    r = client.post(f"/tournaments/{tid}/tables", data=layout)
+    r = set_layout(client, tid, [("A", "4"), ("B", "4"), ("C", "3"), ("D", "3")])
     assert "Saved 4 tables with 14 boards" in text(r)
     pair(client, tid, 1)
     boards = {"A": 4, "B": 4, "C": 3, "D": 3}
-    assert all(size // 2 <= boards[label] for label, size in table_sizes(tid).items())
+    sizes = table_sizes(tid)
+    assert set(sizes) == set(boards)  # every table is used
+    assert all(size // 2 <= boards[label] for label, size in sizes.items())
 
     # After the draw the layout editor is replaced by per-table boards
     page = text(client.get(f"/tournaments/{tid}/edit"))
     assert "data-table-layout" not in page and 'name="boards_A"' in page
 
 
+def test_numbered_tables_work_too():
+    organizer = make_arbiter()
+    client = client_for(organizer)
+    tid = created_id(create_schackfyran(client, 20))
+    set_layout(client, tid, [("1", "5"), ("2", "5")])
+    pair(client, tid, 1)
+    assert set(table_sizes(tid)) == {"1", "2"}
+
+
 def test_layout_errors_save_nothing():
     organizer = make_arbiter()
     client = client_for(organizer)
-    r = create_schackfyran(client, 20, [("A", "6"), ("B", "6")])
-    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    tid = created_id(create_schackfyran(client, 20, tables="2", boards="6"))
     for bad, message in (
         ({"table_label": ["A", "a"], "table_boards": ["6", "6"]}, "Table A is listed twice."),
         ({"table_label": ["A-1"], "table_boards": ["6"]}, "use letters or digits"),
@@ -476,8 +505,7 @@ def test_layout_errors_save_nothing():
 def test_empty_layout_means_equal_tables_from_the_default():
     organizer = make_arbiter()
     client = client_for(organizer)
-    r = create_schackfyran(client, 20, [("A", "6"), ("B", "6")])
-    tid = int(r.headers["location"].rsplit("/", 1)[1])
+    tid = created_id(create_schackfyran(client, 20, tables="2", boards="6"))
     r = client.post(f"/tournaments/{tid}/tables", data={"default_boards": "5"})
     assert "No table layout" in text(r)
     pair(client, tid, 1)
@@ -487,7 +515,7 @@ def test_empty_layout_means_equal_tables_from_the_default():
 def test_upcoming_tournament_becomes_ongoing_on_its_start_date():
     organizer = make_arbiter()
     client = client_for(organizer)
-    r = create_schackfyran(client, 10, [], start=date.today() + timedelta(days=3))
+    r = create_schackfyran(client, 10, start=date.today() + timedelta(days=3))
     tid = int(r.headers["location"].rsplit("/", 1)[1])
     with SessionLocal() as db:
         t = db.get(Tournament, tid)

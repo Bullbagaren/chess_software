@@ -191,6 +191,32 @@ def sync_finished(tournament: Tournament) -> str | None:
     return None
 
 
+FLIPPED_RESULT = {
+    Result.WHITE_WIN.value: Result.BLACK_WIN.value,
+    Result.BLACK_WIN.value: Result.WHITE_WIN.value,
+    Result.DRAW.value: Result.DRAW.value,
+}
+
+
+def flip_result(result: str | None) -> str | None:
+    """The same outcome seen from the other colour: 1-0 ↔ 0-1, a draw stays a draw."""
+    return FLIPPED_RESULT.get(result, result) if result else None
+
+
+def swap_colours(db: Session, game: Game) -> None:
+    """The players sat with the wrong colours, and the game can't be restarted (FIDE Laws
+    7.3: once 10 moves have been made by both it goes on as it is). Record the colours
+    as actually played. A result already entered keeps its winner (1-0 becomes 0-1).
+
+    Later pairings read these colours from the history, as FIDE counts the colours played.
+    """
+    if game.is_bye or game.black is None:
+        raise ValueError("A bye has no colours to swap.")
+    game.white, game.black = game.black, game.white
+    game.result = flip_result(game.result)
+    db.commit()
+
+
 def save_results(db: Session, rnd: Round, results: dict[int, str]) -> list[int]:
     """Set results for games in a round ({game id: "1-0" / "1/2-1/2" / "0-1" / ""}).
 

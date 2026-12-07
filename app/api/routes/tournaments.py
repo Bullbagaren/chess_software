@@ -53,7 +53,6 @@ def _render_form(request: Request, status_code: int = 200, **context) -> HTMLRes
             "formats": list(TournamentFormat),
             "values": {"format": TournamentFormat.SWISS.value},
             "players": [service.PlayerEntry("") for _ in range(4)],
-            "layout": [],
             "errors": {},
             **context,
         },
@@ -75,7 +74,7 @@ PLAYER_FIELDS = ("player_name", "player_team", "player_rating")
 MAX_FORM_FIELDS = len(PLAYER_FIELDS) * service.MAX_PLAYERS + 50
 DETAIL_FIELDS = (
     "name", "format", "start_date", "end_date", "time_control", "location", "rounds",
-    "boards_per_table",
+    "boards_per_table", "table_count",
 )
 
 
@@ -107,17 +106,10 @@ async def create_tournament(
         service.PlayerEntry(name=n, team=t, rating=r)
         for n, t, r in zip(names, pad(teams), pad(ratings), strict=False)
     ]
-    # Schackfyran hall layout: one label + boards per table row
-    table_labels = [str(v) for v in form.getlist("table_label")]
-    table_boards = [str(v) for v in form.getlist("table_boards")]
-
     try:
         # Database work is synchronous; run it off the event loop
         tournament = await run_in_threadpool(
-            lambda: service.create_tournament(
-                db, created_by=user, players=players,
-                table_labels=table_labels, table_boards=table_boards, **values,
-            )
+            lambda: service.create_tournament(db, created_by=user, players=players, **values)
         )
     except service.TournamentError as exc:
         return _render_form(
@@ -125,7 +117,6 @@ async def create_tournament(
             status_code=422,
             values=values,
             players=players or [service.PlayerEntry("") for _ in range(4)],
-            layout=list(zip(table_labels, table_boards, strict=False)),
             errors=exc.errors,
         )
 
@@ -316,6 +307,37 @@ async def save_results(
         if tournament.status != status_before:
             feedback["text"] += " " + STATUS_CHANGE_TEXT[tournament.status]
     # Shown at the top of the round (where the page lands), not at the top of the page
+    request.session[RESULTS_FEEDBACK] = {"round": number, **feedback}
+    return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
+
+
+@router.post("/{tournament_id}/rounds/{number}/games/{game_id}/swap-colours", response_model=None)
+def swap_colours(
+    request: Request, tournament_id: int, number: int, game_id: int, db: DbSession,
+    user: CurrentUser,
+) -> RedirectResponse:
+    """The players sat with the wrong colours and have played 10 or more moves: the game
+    goes on, so the colours as played are recorded (FIDE Laws 7.3)."""
+    if user is None:
+        return _login_redirect(request)
+    tournament = _get_or_404(db, tournament_id)
+    if not rounds_service.can_arbitrate(user, tournament):
+        raise HTTPException(status_code=403, detail="Only admins and arbiters can swap colours.")
+    rnd = next((r for r in tournament.paired_rounds if r.number == number), None)
+    game = next((g for g in rnd.games if g.id == game_id), None) if rnd else None
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    try:
+        rounds_service.swap_colours(db, game)
+    except ValueError as exc:
+        feedback = {"kind": "error", "text": str(exc), "games": []}
+    else:
+        where = f"table {game.table}, board {game.board}" if game.table else f"board {game.board}"
+        text = (f"Colours swapped on {where}: {game.white.name} now has White, "
+                f"{game.black.name} Black.")
+        if game.result:
+            text += f" The result is kept with the players ({tournament.result_labels[game.result]})."
+        feedback = {"kind": "success", "text": text, "games": [game.id]}
     request.session[RESULTS_FEEDBACK] = {"round": number, **feedback}
     return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
 

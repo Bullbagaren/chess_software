@@ -7,7 +7,7 @@ import re
 import pytest
 
 from app.database import SessionLocal
-from app.models import Role, Round
+from app.models import Game, Role, Round
 from app.services import scoresheets
 from tests.api.test_rounds import client_for, games, make_arbiter, make_tournament, make_user, pair
 
@@ -31,8 +31,12 @@ def slips_in(page: str) -> list[str]:
 def test_payloads_say_result_and_game():
     tid, _ = paired_schackfyran()
     game = next(g for g in games(tid, 1) if not g.is_bye)
-    assert scoresheets.qr_payload(game, "3-1") == f"3-1 G{game.id}"
-    assert scoresheets.parse_payload(f"1-3 G{game.id}") == ("1-3", game.id)
+    assert scoresheets.qr_payload(game, "3-1") == f"3-1 G{game.id} W{game.white_id}"
+    parsed = scoresheets.parse_payload(f"1-3 G{game.id} W{game.white_id}")
+    assert (parsed.label, parsed.game_id, parsed.white_id) == ("1-3", game.id, game.white_id)
+    # Slips printed before the White player was added to the code still work
+    old = scoresheets.parse_payload(f"1-3 G{game.id}")
+    assert (old.label, old.game_id, old.white_id) == ("1-3", game.id, None)
     assert scoresheets.parse_payload("hello") is None
 
 
@@ -51,7 +55,9 @@ def test_slip_per_board_with_white_left_and_codes_in_order():
         names = re.findall(r'<div class="player-name">([^<]+)</div>', slip)
         assert names == [white, black]
         payloads = re.findall(r'data-payload="([^"]+)"', slip)
-        assert payloads == [f"3-1 G{gid}", f"2-2 G{gid}", f"1-3 G{gid}"]
+        with SessionLocal() as db:
+            wid = db.get(Game, gid).white_id
+        assert payloads == [f"3-1 G{gid} W{wid}", f"2-2 G{gid} W{wid}", f"1-3 G{gid} W{wid}"]
         assert slip.count("<svg") == 3
     # The player without an opponent gets a slip too: told they have a bye, no codes
     (bye,) = re.findall(r'<article class="slip slip-bye".*?</article>', page, flags=re.S)
@@ -102,7 +108,8 @@ def test_codes_scan_back_to_their_result():
         segno.make(payload, error="m", micro=False).save(buffer, kind="png", scale=6, border=2)
         buffer.seek(0)
         (found,) = zxingcpp.read_barcodes(Image.open(buffer))
-        assert scoresheets.parse_payload(found.text) == (label, game.id)
+        parsed = scoresheets.parse_payload(found.text)
+        assert (parsed.label, parsed.game_id, parsed.white_id) == (label, game.id, game.white_id)
 
 
 def test_bye_slip_in_other_formats_shows_their_points():

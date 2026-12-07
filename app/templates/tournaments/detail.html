@@ -154,6 +154,7 @@
               <th scope="col" class="right">White</th>
               <th scope="col" class="center col-result">Result</th>
               <th scope="col">Black</th>
+              {% if is_arbiter %}<th scope="col" class="col-action"><span class="visually-hidden">Colours</span></th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -176,6 +177,15 @@
                 {% endif %}
               </td>
               <td>{% if g.black %}{{ g.black.name }}{% if g.black.team %} <span class="subtle small">({{ g.black.team }})</span>{% endif %}{% endif %}</td>
+              {% if is_arbiter %}
+              <td class="col-action">
+                {% if not g.is_bye %}
+                <button type="submit" form="swap-{{ g.id }}" class="btn btn-ghost btn-sm swap-colours"
+                        title="Swap colours: the players sat with the wrong colours"
+                        aria-label="Swap colours: {{ g.white.name }} – {{ g.black.name }}">⇄ Colours</button>
+                {% endif %}
+              </td>
+              {% endif %}
             </tr>
             {% endfor %}
           </tbody>
@@ -188,6 +198,15 @@
       </div>
       {% endif %}
     </form>
+
+    {% if is_arbiter %}
+    {# One small form per game for swapping colours (forms can't be nested in the results form) #}
+    {% for g in r.games if not g.is_bye %}
+    <form id="swap-{{ g.id }}" method="post"
+          action="/tournaments/{{ t.id }}/rounds/{{ r.number }}/games/{{ g.id }}/swap-colours"
+          data-confirm="Swap colours on {{ 'table ' ~ g.table ~ ', board ' ~ g.board if g.table else 'board ' ~ g.board }}? {{ g.black.name }} gets White and {{ g.white.name }} Black.&#10;&#10;FIDE: if fewer than 10 moves have been played by both players, the game is restarted with the correct colours instead. Swap only when 10 or more moves have been played with the wrong colours.{% if g.result %}&#10;&#10;The result stays with the players.{% endif %}"></form>
+    {% endfor %}
+    {% endif %}
   {% endif %}
 </section>
 
@@ -208,6 +227,8 @@
     <button class="btn btn-danger" type="submit">Remove tournament</button>
   </form>
 </section>
+{% endif %}
+{# Ask before removing the tournament or swapping colours #}
 <script>
   document.querySelectorAll("form[data-confirm]").forEach((form) => {
     form.addEventListener("submit", (e) => {
@@ -215,7 +236,6 @@
     });
   });
 </script>
-{% endif %}
 {% endblock %}
 
 {% block scripts %}

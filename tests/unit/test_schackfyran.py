@@ -294,10 +294,13 @@ def test_full_tournament_invariants(n, team_size, per_table, rounds):
 
 # ---------------------------------------------------------------- hall layout (table sizes differ)
 
-def test_layout_uses_tables_in_order_and_only_as_many_as_needed():
+def test_layout_uses_every_table():
     layout = [("A", 5), ("B", 6), ("C", 5)]
-    # 22 players = 11 boards: A (5) + B (6) are enough, C stays empty
-    assert sf.layout_sizes(22, layout) == [("A", 10), ("B", 12)]
+    # 22 players = 11 boards: spread over all three tables, not packed onto A and B
+    sizes = dict(sf.layout_sizes(22, layout))
+    assert set(sizes) == {"A", "B", "C"} and sum(sizes.values()) == 22
+    # Fewer pairs than tables: one pair per table, the last tables stay empty
+    assert sf.layout_sizes(4, layout) == [("A", 2), ("B", 2)]
 
 
 def test_layout_spreads_players_in_proportion_to_boards():

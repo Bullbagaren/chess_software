@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% import "tournaments/_table_layout.html" as tl %}
 
 {% block title %}New tournament · Chess Software{% endblock %}
 
@@ -94,27 +93,26 @@
     <p class="field-hint" id="rounds-auto" hidden>Rounds follow from the number of players for this format.</p>
 
     {% set multi_board_formats = formats | selectattr("tables_hold_multiple_boards") | map(attribute="value") | list %}
-    <div class="field{% if errors.boards_per_table %} has-error{% endif %}" id="boards-field"
-         {% if values.format not in multi_board_formats %}hidden{% endif %}>
-      <label for="boards_per_table">Boards per table <span class="optional">default</span></label>
-      <input id="boards_per_table" name="boards_per_table" type="number" min="1" max="200"
-             value="{{ values.boards_per_table or '' }}" class="input-short" aria-describedby="boards-hint">
-      {% if errors.boards_per_table %}{{ field_error("boards_per_table") }}{% else %}
-      <p class="field-hint" id="boards-hint">
-        How many boards physically fit at one table. Each board seats 2 players, so this sets
-        the most players a table can get. <span id="boards-advice"></span>
+    <div id="boards-field" {% if values.format not in multi_board_formats %}hidden{% endif %}>
+      <div class="field-row">
+        <div class="field{% if errors.table_count %} has-error{% endif %}">
+          <label for="table_count">Number of tables</label>
+          <input id="table_count" name="table_count" type="number" min="1" max="200"
+                 value="{{ values.table_count or '' }}" class="input-short" aria-describedby="tables-hint">
+          {{ field_error("table_count") }}
+        </div>
+        <div class="field{% if errors.boards_per_table %} has-error{% endif %}">
+          <label for="boards_per_table">Boards per table <span class="optional">optional</span></label>
+          <input id="boards_per_table" name="boards_per_table" type="number" min="1" max="200"
+                 value="{{ values.boards_per_table or '' }}" class="input-short" placeholder="auto">
+          {{ field_error("boards_per_table") }}
+        </div>
+      </div>
+      <p class="field-hint" id="tables-hint">
+        The players are drawn onto this many tables (A, B, C …) before round 1.
+        Leave boards per table empty to fit everyone. <span id="boards-advice"></span>
+        Tables of different sizes can be set on the tournament's Modify page.
       </p>
-      {% endif %}
-
-      <fieldset class="layout-fieldset{% if errors.tables %} has-error{% endif %}">
-        <legend class="label">Tables in the hall <span class="optional">optional</span></legend>
-        <p class="field-hint">
-          If your tables differ in size, list them here — e.g. table A has 5 boards, table B has 6.
-          You can also do this on the day, before round 1, on the Modify page.
-        </p>
-        {% if errors.tables %}<p class="field-error" role="alert">{{ errors.tables }}</p>{% endif %}
-        {{ tl.layout_editor(layout or [], "boards_per_table") }}
-      </fieldset>
     </div>
   </section>
 
@@ -182,5 +180,4 @@
 
 {% block scripts %}
 <script src="{{ static_url('js/tournament-form.js') }}" defer></script>
-<script src="{{ static_url('js/table-layout.js') }}" defer></script>
 {% endblock %}

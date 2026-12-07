@@ -1,6 +1,6 @@
 {#
   Schackfyran hall layout editor: one row per real table (name + boards).
-  Used on the create form and on the Modify page until the tables are drawn (round 1).
+  Used on the Modify page until the tables are drawn (round 1).
 
   rows:               [(label, boards), ...] to show
   default_input_id:   id of the "boards per table" input used when creating tables
@@ -41,8 +41,8 @@
     <span class="subtle small layout-summary" data-summary role="status"></span>
   </div>
   <p class="field-hint">
-    Name tables with letters or digits (A, B … or 1, 2 …). Leave the list empty to let the draw make equal
-    tables from the default. The draw uses the tables in order and only as many as needed.
+    Name tables with letters or digits (A, B … or 1, 2 …). The draw uses every table listed, giving
+    bigger tables more players. Leave the list empty to let the draw make equal tables from the default.
   </p>
 </div>
 {% endmacro %}

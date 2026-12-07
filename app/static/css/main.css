@@ -1290,10 +1290,10 @@ tr.row-error td { background: transparent; padding-top: 0; }
 .line-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .line-head .btn { margin-left: auto; }
 .line-title { font-size: 0.95rem; }
-.line-moves { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; }
-.line-no { color: var(--ink-muted); font-variant-numeric: tabular-nums; font-size: 0.9rem; margin-left: 4px; }
-.line-move { padding: 2px 6px; }
-.line-end { margin-left: 6px; }
+/* Same rows as the game's moves: number, White, Black */
+.line-moves { position: relative; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); }
+.line-moves .move-row:last-child { border-bottom: 0; }
+.line-end { margin: 0; padding: 6px 10px; border-top: 1px solid var(--border); }
 .move.is-branch-point { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* Resizable board: a handle on the board's right edge */

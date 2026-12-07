@@ -186,18 +186,32 @@
     lineOrigin.textContent = line.from === 0
       ? (main.length ? "from the start position" : "")
       : `after ${describePly(main[line.from - 1])}`;
-    const fragment = document.createDocumentFragment();
+    // One row per move number: White's move, then Black's reply (like the game's moves)
+    const list = document.createElement("ol");
+    list.className = "moves";
+    let row = null;
     line.plies.forEach((p, i) => {
-      if (p.color === "w" || i === 0) {
+      if (!row || p.color === "w") {
+        row = document.createElement("li");
+        row.className = "move-row";
         const no = document.createElement("span");
-        no.className = "line-no";
-        no.textContent = p.color === "w" ? `${p.move_number}.` : `${p.move_number}…`;
-        fragment.appendChild(no);
+        no.className = "move-no";
+        no.textContent = `${p.move_number}.`;
+        row.appendChild(no);
+        if (p.color === "b") {  // the line starts with Black to move
+          const gap = document.createElement("span");
+          gap.className = "move move-empty";
+          gap.setAttribute("aria-hidden", "true");
+          gap.textContent = "…";
+          row.appendChild(gap);
+        }
+        list.appendChild(row);
       }
       const b = document.createElement("button");
       b.type = "button";
       b.className = "move line-move";
       b.textContent = p.san;
+      b.setAttribute("aria-label", `${p.move_number}${p.color === "w" ? "." : "…"} ${p.san}`);
       const current = cursor.on === "line" && cursor.index === i + 1;
       b.classList.toggle("is-current", current);
       b.setAttribute("aria-current", current ? "step" : "false");
@@ -205,16 +219,26 @@
         cursor = { on: "line", index: i + 1 };
         render();
       });
-      fragment.appendChild(b);
+      row.appendChild(b);
     });
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(list);
     const last = line.plies[line.plies.length - 1];
     if (last.game_over) {
-      const end = document.createElement("span");
+      const end = document.createElement("p");
       end.className = "line-end subtle small";
       end.textContent = last.game_over;
       fragment.appendChild(end);
     }
     lineMoves.replaceChildren(fragment);
+    // Keep the current move in view inside the list (without scrolling the page)
+    const currentButton = lineMoves.querySelector(".is-current");
+    if (currentButton) {
+      const top = currentButton.offsetTop; // .line-moves is the offset parent
+      if (top < lineMoves.scrollTop || top > lineMoves.scrollTop + lineMoves.clientHeight - 32) {
+        lineMoves.scrollTop = top - lineMoves.clientHeight / 2;
+      }
+    }
   }
 
   document.getElementById("line-clear").addEventListener("click", () => {

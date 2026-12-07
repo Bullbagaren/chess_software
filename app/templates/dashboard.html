@@ -8,7 +8,9 @@
     <h1>Dashboard</h1>
     <p class="subtle">Analyze your games, run tournaments and keep track of your rating.</p>
   </div>
-  <a class="btn btn-ghost" href="/settings/accounts">Link Lichess / Chess.com</a>
+  <a class="btn btn-ghost" href="/account#chess-accounts">
+    {%- if linked %}Linked accounts{% else %}Link Lichess / Chess.com{% endif -%}
+  </a>
 </section>
 
 <section class="actions" aria-label="Quick actions">
@@ -55,7 +57,7 @@
       <div class="segmented" role="group" aria-label="Platform" id="platform-filter">
         <button type="button" data-platform="lichess" aria-pressed="true">Lichess</button>
         <button type="button" data-platform="chesscom" aria-pressed="false">Chess.com</button>
-        <button type="button" data-platform="FIDE" aria-pressed="false">FIDE</button>
+        <button type="button" data-platform="fide" aria-pressed="false">ELO</button>
       </div>
       <div class="segmented" role="group" aria-label="Time range" id="range-filter">
         <button type="button" data-range="90" aria-pressed="false">3M</button>
@@ -75,14 +77,30 @@
     {% endfor %}
   </div>
 
+  <ul class="rating-problems" id="rating-problems" hidden></ul>
+
   <div class="chart" id="rating-chart">
     <div class="empty-state" id="rating-empty">
+      {% if demo %}
       <p class="empty-title">No rating data yet</p>
-      <p class="subtle">Link your Lichess or Chess.com account and your rating history will appear here.</p>
+      {% elif linked %}
+      {# The texts are filled in by rating-chart.js, depending on what was found #}
+      <p class="empty-title" id="rating-empty-title">Loading ratings…</p>
+      <p class="subtle" id="rating-empty-text"
+         data-linked="{{ linked | map(attribute=0) | join(',') }}">Fetching from {{ linked | map(attribute=1) | join(', ') }}…</p>
+      <a class="btn btn-ghost btn-sm" id="rating-empty-link" href="/account#chess-accounts" hidden>Link accounts</a>
+      {% else %}
+      <p class="empty-title">No rating data yet</p>
+      <p class="subtle">
+        Link your Lichess or Chess.com account (or add your FIDE/SSF ID) and your rating history will appear here.
+      </p>
+      <a class="btn btn-ghost btn-sm" href="/account#chess-accounts">Link accounts</a>
       <a class="link" href="/?demo=1">Preview with sample data</a>
+      {% endif %}
     </div>
   </div>
   <ul class="legend" id="rating-legend" hidden></ul>
+  <p class="rating-sources subtle small" id="rating-sources" hidden></p>
 </section>
 
 <section class="grid-2">
@@ -118,7 +136,8 @@
   </div>
 </section>
 
-<script id="rating-data" type="application/json">{{ rating_history | tojson }}</script>
+<script id="rating-data" type="application/json"
+        {%- if linked and not demo %} data-src="/dashboard/ratings"{% endif %}>{{ rating_history | tojson }}</script>
 {% endblock %}
 
 {% block scripts %}

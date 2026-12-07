@@ -184,6 +184,46 @@ def test_players_can_choose_and_run_an_engine():
     assert r.json()["lines"][0]["score"] == "-0.31"
 
 
+def stream_events(client, **params) -> tuple[int, list[dict]]:
+    """GET the live analysis and parse its server-sent events."""
+    import json
+
+    r = client.get("/analysis/engine/stream", params=params, follow_redirects=False)
+    if r.headers.get("content-type", "").startswith("application/json"):
+        return r.status_code, [r.json()]
+    events = [json.loads(chunk.removeprefix("data: "))
+              for chunk in r.text.split("\n\n") if chunk.startswith("data: ")]
+    return r.status_code, events
+
+
+def test_live_analysis_needs_login_and_an_existing_engine():
+    params = {"engine_id": 999, "fen": "8/8/8/8/8/8/8/8 w - - 0 1"}
+    # Not logged in: the login gate sends a GET to the login page (or the route says 401)
+    assert stream_events(client_for(None), **params)[0] in (303, 401)
+    assert stream_events(client_for(make_user()), **params)[0] == 404
+
+
+@runs_programs
+def test_live_analysis_streams_lines_until_done():
+    upload(client_for(make_user(Role.ADMIN)), FAKE_ENGINE, "fakefish.py", name="Club engine")
+    (engine,) = installed()
+    player = client_for(make_user())
+    start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    status, events = stream_events(player, engine_id=engine.id, fen=start, seconds=0.2)
+    assert status == 200 and events
+    assert [e["done"] for e in events][-1] is True and not any(e["done"] for e in events[:-1])
+    last = events[-1]
+    assert last["engine"] == "Club engine"
+    (line,) = last["lines"]
+    assert line["score"] == "+0.31" and line["pv_san"] == ["a3", "a5"]
+
+    mate = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"  # game over
+    assert stream_events(player, engine_id=engine.id, fen=mate)[1] == [
+        {"engine": "Club engine", "lines": [], "done": True}]
+    bad = stream_events(player, engine_id=engine.id, fen="not a fen")[1]
+    assert bad == [{"error": "That position is not valid.", "done": True}]
+
+
 @runs_programs
 def test_invalid_position_and_game_over():
     upload(client_for(make_user(Role.ADMIN)), FAKE_ENGINE, "fakefish.py")

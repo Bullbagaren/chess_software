@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     engine_max_concurrent: int = 2
     # Largest engine upload (Stockfish with its built-in network is ~80 MB)
     engine_max_upload_mb: int = 300
+    # Check linked Lichess / Chess.com usernames against the platforms' public APIs
+    # (needs internet; off = names are only checked for their format)
+    platform_lookup: bool = True
 
 
 @lru_cache

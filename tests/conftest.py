@@ -12,6 +12,7 @@ _TEST_DIR = Path(tempfile.mkdtemp(prefix="chess-tests-"))
 _TEST_DB = _TEST_DIR / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB.as_posix()}"
 os.environ["DATA_DIR"] = str(_TEST_DIR / "data")  # uploaded test engines go here
+os.environ["PLATFORM_LOOKUP"] = "false"  # tests never call Lichess / Chess.com
 
 import pytest  # noqa: E402
 

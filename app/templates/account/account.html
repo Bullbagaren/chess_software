@@ -2,11 +2,12 @@
 
 {% block title %}My account · Chess Software{% endblock %}
 
-{% macro field(name, label, value, type="text", hint=None, autocomplete=None, required=False) %}
+{% macro field(name, label, value, type="text", hint=None, autocomplete=None, required=False, placeholder=None) %}
 <div class="field{% if errors.get(name) %} has-error{% endif %}">
   <label for="{{ name }}">{{ label }}{% if not required %} <span class="optional">optional</span>{% endif %}</label>
   <input id="{{ name }}" name="{{ name }}" type="{{ type }}" value="{{ value or '' }}"
          {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}{% if required %} required{% endif %}
+         {% if placeholder %}placeholder="{{ placeholder }}" spellcheck="false" autocapitalize="off"{% endif %}
          {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
   {% if errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ errors[name] }}</p>
   {% elif hint %}<p class="field-hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
@@ -50,13 +51,20 @@
                  hint="Shown instead of your username where your name appears.") }}
         {{ field("email", "Email", values.get("email", user.email), type="email", autocomplete="email", required=True) }}
 
-        <fieldset class="form-section">
+        <fieldset class="form-section" id="chess-accounts">
           <legend>Chess accounts</legend>
-          <p class="subtle small">Used to fetch your games and rating history.</p>
+          <p class="subtle small">
+            Your rating history from these is shown on the dashboard. Type your username, or paste the link to
+            your profile. The account is looked up on Lichess / Chess.com when you save.
+            For your ELO rating, give your FIDE ID or your SSF member ID.
+          </p>
           <div class="field-row three">
-            {{ field("lichess_username", "Lichess", values.get("lichess_username", user.lichess_username)) }}
-            {{ field("chesscom_username", "Chess.com", values.get("chesscom_username", user.chesscom_username)) }}
-            {{ field("fide_id", "FIDE ID", values.get("fide_id", user.fide_id)) }}
+            {{ field("lichess_username", "Lichess", values.get("lichess_username", user.lichess_username),
+                     placeholder="username or profile link") }}
+            {{ field("chesscom_username", "Chess.com", values.get("chesscom_username", user.chesscom_username),
+                     placeholder="username or profile link") }}
+            {{ field("fide_id", "FIDE/SSF ID", values.get("fide_id", user.fide_id),
+                     placeholder="FIDE ID or SSF member ID") }}
           </div>
         </fieldset>
         <div class="form-actions">

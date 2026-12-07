@@ -491,8 +491,9 @@
   const engineOutput = document.getElementById("engine-output");
   const evalBar = document.getElementById("eval-bar");
   const evalFill = document.getElementById("eval-fill");
+  const evalLabel = document.getElementById("eval-label");
   let engineOn = false;
-  let pending = null; // AbortController of the running request
+  let source = null; // EventSource of the running analysis
   let timer = null;
 
   function whiteShare(l) {
@@ -524,11 +525,32 @@
     engineOutput.appendChild(p);
   }
 
+  // ---------- Eval bar (left of the board; White's share grows from White's side) ----------
+  function setEval(l) {
+    if (!l) { // no evaluation: an even, dimmed bar
+      evalBar.classList.add("is-idle");
+      evalFill.style.height = "50%";
+      evalLabel.textContent = "";
+      evalBar.title = "Evaluation: press Analyze";
+      return;
+    }
+    const whiteBetter = l.mate !== null ? l.mate > 0 : l.score_cp >= 0;
+    evalBar.classList.remove("is-idle");
+    evalFill.style.height = `${whiteShare(l)}%`;
+    // Short text that fits the bar: "0.3", "1.2", "M3" (the side is shown by where it sits)
+    evalLabel.textContent = l.mate !== null ? `M${Math.abs(l.mate)}`
+      : (Math.abs(l.score_cp) / 100).toFixed(Math.abs(l.score_cp) >= 1000 ? 0 : 1);
+    evalLabel.classList.toggle("is-white", whiteBetter);
+    evalLabel.classList.toggle("is-black", !whiteBetter);
+    evalBar.title = `Evaluation ${l.score}`;
+  }
+  setEval(null);
+
   function showLines(data) {
     engineOutput.replaceChildren();
     if (!data.lines.length) {
       showMessage("The game is over in this position.");
-      evalBar.hidden = true;
+      setEval(null);
       return;
     }
     data.lines.forEach((l) => {
@@ -546,66 +568,94 @@
     });
     const meta = document.createElement("p");
     meta.className = "engine-meta subtle small";
-    meta.textContent = `${data.engine} · depth ${data.lines[0].depth}`;
+    meta.textContent = `${data.engine} · depth ${data.lines[0].depth}` + (data.done ? "" : " · thinking…");
     engineOutput.appendChild(meta);
-    evalBar.hidden = false;
-    evalFill.style.height = `${whiteShare(data.lines[0])}%`;
-    evalBar.title = `Evaluation ${data.lines[0].score}`;
+    engineOutput.classList.toggle("is-live", !data.done);
+    setEval(data.lines[0]);
   }
 
-  async function runEngine() {
-    if (pending) pending.abort();
-    const controller = new AbortController();
-    pending = controller;
+  function stopEngine() {
+    clearTimeout(timer);
+    if (source) source.close();
+    source = null;
+    engineOutput.classList.remove("is-thinking", "is-live");
+  }
+
+  // Live analysis: the server streams the lines while the engine thinks (server-sent
+  // events). Closing the stream (another position, Stop) stops the engine on the server.
+  function runEngine() {
+    stopEngine();
+    const params = new URLSearchParams({
+      engine_id: engineSelect.value,
+      fen: currentFen(),
+      seconds: engineTime.value,
+      lines: engineLines.value,
+    });
+    const stream = new EventSource(`/analysis/engine/stream?${params}`);
+    source = stream;
+    let received = false;
     engineOutput.classList.add("is-thinking");
-    showMessage(`Thinking (${engineTime.value} s)…`);
-    try {
-      const response = await fetch("/analysis/engine", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          engine_id: Number(engineSelect.value),
-          fen: currentFen(),
-          seconds: Number(engineTime.value),
-          lines: Number(engineLines.value),
-        }),
-        signal: controller.signal,
-      });
-      const data = await response.json();
-      if (controller !== pending) return; // a newer position was requested meanwhile
-      if (!response.ok) showMessage(data.error || "The engine could not analyse this position.", "field-error");
+    showMessage("Thinking…");
+    stream.onmessage = (event) => {
+      if (stream !== source) return; // an older position
+      const data = JSON.parse(event.data);
+      received = true;
+      engineOutput.classList.remove("is-thinking");
+      if (data.error) showMessage(data.error, "field-error");
       else showLines(data);
-    } catch (err) {
-      if (err.name !== "AbortError") showMessage("Could not reach the server.", "field-error");
-    } finally {
-      if (controller === pending) {
-        engineOutput.classList.remove("is-thinking");
-        pending = null;
+      if (data.done) {
+        stream.close();
+        source = null;
       }
-    }
+    };
+    stream.onerror = () => {
+      if (stream !== source) return;
+      stream.close(); // don't let the browser retry on its own
+      source = null;
+      engineOutput.classList.remove("is-thinking", "is-live");
+      if (!received) showMessage("Could not reach the engine.", "field-error");
+    };
   }
 
   function scheduleEngine() {
     if (!engineOn) return;
     clearTimeout(timer);
-    timer = setTimeout(runEngine, 250); // stepping quickly only analyses where you stop
+    timer = setTimeout(runEngine, 150); // stepping quickly only analyses where you stop
   }
 
   if (engineToggle) {
+    const engineSettings = document.getElementById("engine-settings");
+    // Remember the chosen engine, time and lines in this browser
+    const SETTINGS_KEY = "analysis-engine-settings";
+    const settingEls = { engine: engineSelect, time: engineTime, lines: engineLines };
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+      Object.entries(settingEls).forEach(([key, el]) => {
+        if (saved[key] && Array.from(el.options).some((o) => o.value === saved[key])) el.value = saved[key];
+      });
+    } catch (e) { /* no storage: defaults */ }
+
     engineToggle.addEventListener("click", () => {
       engineOn = !engineOn;
       engineToggle.setAttribute("aria-pressed", String(engineOn));
-      engineToggle.textContent = engineOn ? "Stop" : "Analyze";
+      engineToggle.textContent = engineOn ? "Stop engine" : "Start engine";
+      engineSettings.hidden = !engineOn; // settings only while the engine runs
       if (engineOn) {
         runEngine();
       } else {
-        if (pending) pending.abort();
-        clearTimeout(timer);
+        stopEngine();
         engineOutput.replaceChildren();
-        evalBar.hidden = true;
+        setEval(null);
       }
     });
-    [engineSelect, engineTime, engineLines].forEach((el) => el.addEventListener("change", scheduleEngine));
+    Object.values(settingEls).forEach((el) => el.addEventListener("change", () => {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(
+          Object.fromEntries(Object.entries(settingEls).map(([k, s]) => [k, s.value]))));
+      } catch (e) { /* not saved: fine */ }
+      scheduleEngine();
+    }));
+    window.addEventListener("pagehide", stopEngine);
   }
 
   // ---------- Resizable board ----------

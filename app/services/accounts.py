@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.models import Engine, Role, Tournament, TournamentPlayer, User
 from app.security import hash_password, verify_password
+from app.services import platforms
 from app.services.auth import (
     EMAIL_RE,
     MIN_PASSWORD_LENGTH,
-    PLATFORM_NAME_RE,
     RegistrationError,
     create_user,
 )
@@ -35,10 +35,11 @@ def update_profile(
     fide_id: str = "",
     lichess_username: str = "",
     chesscom_username: str = "",
-) -> None:
+) -> list[str]:
+    """Save the account details. Returns notes to show (e.g. a platform couldn't be
+    reached to check a username). Raises AccountError with per-field messages."""
     full_name, email = full_name.strip(), email.strip().lower()
     fide_id = fide_id.strip()
-    lichess, chesscom = lichess_username.strip(), chesscom_username.strip()
     errors: dict[str, str] = {}
     if len(full_name) > 100:
         errors["full_name"] = "At most 100 characters."
@@ -47,19 +48,23 @@ def update_profile(
     elif db.scalar(select(User.id).where(User.email == email, User.id != user.id)):
         errors["email"] = "Another account already uses this email."
     if fide_id and not fide_id.isdigit():
-        errors["fide_id"] = "A FIDE ID contains digits only."
-    if lichess and not PLATFORM_NAME_RE.match(lichess):
-        errors["lichess_username"] = "That doesn't look like a Lichess username."
-    if chesscom and not PLATFORM_NAME_RE.match(chesscom):
-        errors["chesscom_username"] = "That doesn't look like a Chess.com username."
+        errors["fide_id"] = "A FIDE or SSF ID contains digits only."
+    # Lichess / Chess.com: a name, @name or profile link; checked and looked up
+    linked = platforms.resolve(
+        db,
+        {"lichess_username": lichess_username, "chesscom_username": chesscom_username},
+        current=user,
+    )
+    errors.update(linked.errors)
     if errors:
         raise AccountError(errors)
     user.full_name = full_name or None
     user.email = email
     user.fide_id = fide_id or None
-    user.lichess_username = lichess or None
-    user.chesscom_username = chesscom or None
+    user.lichess_username = linked.values["lichess_username"]
+    user.chesscom_username = linked.values["chesscom_username"]
     db.commit()
+    return linked.notes
 
 
 def _check_new_password(new: str, confirm: str) -> dict[str, str]:

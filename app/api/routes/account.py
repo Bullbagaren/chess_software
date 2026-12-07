@@ -92,11 +92,14 @@ def save_profile(
         "lichess_username": lichess_username, "chesscom_username": chesscom_username,
     }
     try:
-        accounts.update_profile(db, user, **values)
+        notes = accounts.update_profile(db, user, **values)
     except accounts.AccountError as exc:
         db.rollback()
         return _render(request, user, status_code=422, errors=exc.errors, values=values)
-    request.session["flash"] = {"kind": "success", "text": "Your details have been saved."}
+    request.session["flash"] = {
+        "kind": "info" if notes else "success",
+        "text": " ".join(["Your details have been saved.", *notes]),
+    }
     return RedirectResponse("/account", status_code=303)
 
 

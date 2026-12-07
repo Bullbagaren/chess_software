@@ -44,6 +44,8 @@
 </section>
 {% endmacro %}
 
+{% block main_class %}container-wide{% endblock %}
+
 {% block content %}
 {% set scores = {"1-0": ("1", "0"), "0-1": ("0", "1"), "1/2-1/2": ("½", "½")}.get(game.result, ("", "")) %}
 <section class="analysis" aria-label="Analysis board">
@@ -51,13 +53,17 @@
     <div class="board-wrap" id="board-wrap">
       {{ player_bar(game.black, "black", scores[1]) }}
       <div class="board-row" id="board-row">
-        <div class="eval-bar" id="eval-bar" hidden aria-hidden="true">
+        <div class="eval-bar is-idle" id="eval-bar" aria-hidden="true">
           <div class="eval-fill" id="eval-fill"></div>
+          <span class="eval-label" id="eval-label"></span>
         </div>
         <div class="board" id="board" role="img" aria-label="Chess board"></div>
         <div class="promotion" id="promotion" hidden role="dialog" aria-label="Promote to"></div>
       </div>
       {{ player_bar(game.white, "white", scores[0]) }}
+      <div class="board-resizer" id="board-resizer" role="separator" aria-orientation="vertical"
+           aria-label="Board size — drag, or use the arrow keys" tabindex="0"
+           title="Drag to resize the board (double-click to reset)"></div>
     </div>
 
     <div class="board-controls" role="group" aria-label="Move navigation">
@@ -69,9 +75,19 @@
     </div>
     <p class="visually-hidden" aria-live="polite" id="move-announcer"></p>
     <p class="board-hint subtle small">Drag a piece, or click it and then its square, to try your own moves.</p>
-    <div class="board-resizer" id="board-resizer" role="separator" aria-orientation="vertical"
-         aria-label="Board size — drag, or use the arrow keys" tabindex="0"
-         title="Drag to resize the board (double-click to reset)"></div>
+
+    {# ---------- Load a PGN (below the board) ---------- #}
+    <section class="load-section card" aria-labelledby="load-title">
+      {% if has_game %}
+      <details class="load-other"{% if error %} open{% endif %}>
+        <summary class="link small" id="load-title">Load another game</summary>
+        {{ load_form() }}
+      </details>
+      {% else %}
+      <h2 id="load-title" class="load-title">Load a game</h2>
+      {{ load_form(rows=7) }}
+      {% endif %}
+    </section>
   </div>
 
   <aside class="moves-panel card" aria-labelledby="game-title">
@@ -90,7 +106,7 @@
       {% if game.opening %}<p class="subtle small">{{ game.opening }}</p>{% endif %}
       {% else %}
       <h1 id="game-title" class="game-title">Analysis</h1>
-      <p class="subtle small">Start position. Load a game below, or let an engine analyse.</p>
+      <p class="subtle small">Start position. Load a game below the board, or let an engine analyse.</p>
       {% endif %}
     </header>
 
@@ -108,21 +124,23 @@
           {% if is_admin %}<a class="link" href="/admin/engines">Upload one</a>.{% else %}An admin can upload one.{% endif %}
         </p>
       {% else %}
-        <div class="engine-controls">
+        <button type="button" class="btn btn-primary btn-sm engine-start" id="engine-toggle"
+                aria-pressed="false" aria-controls="engine-settings">Start engine</button>
+        {# The settings stay out of the way until the engine runs #}
+        <div class="engine-controls" id="engine-settings" hidden>
           <select id="engine-select" class="engine-select" aria-label="Engine">
             {% for e in engines %}<option value="{{ e.id }}">{{ e.name }}</option>{% endfor %}
           </select>
-          <select id="engine-time" aria-label="Thinking time per position">
-            <option value="1">1 s</option>
-            <option value="3" selected>3 s</option>
-            <option value="10">10 s</option>
+          <select id="engine-time" aria-label="Think up to (per position)" title="The lines update live while the engine thinks, up to this long per position">
+            <option value="10">up to 10 s</option>
+            <option value="30" selected>up to 30 s</option>
+            <option value="60">up to 60 s</option>
           </select>
           <select id="engine-lines" aria-label="Number of lines">
             <option value="1" selected>1 line</option>
             <option value="2">2 lines</option>
             <option value="3">3 lines</option>
           </select>
-          <button type="button" class="btn btn-primary btn-sm" id="engine-toggle" aria-pressed="false">Analyze</button>
         </div>
         <div class="engine-output" id="engine-output" aria-live="polite"></div>
       {% endif %}
@@ -159,17 +177,9 @@
     {% if game.games_in_file > 1 %}
       <p class="subtle small">The PGN contains {{ game.games_in_file }} games — showing the first.</p>
     {% endif %}
-    <details class="load-other">
-      <summary class="link small">Load another game</summary>
-      {{ load_form() }}
-    </details>
     {% else %}
     <p class="move-counter visually-hidden" id="move-counter"></p>
     {{ line_panel() }}
-    <section class="load-section" aria-labelledby="load-title">
-      <h2 id="load-title" class="load-title">Load a game</h2>
-      {{ load_form(rows=7) }}
-    </section>
     {% endif %}
   </aside>
 </section>

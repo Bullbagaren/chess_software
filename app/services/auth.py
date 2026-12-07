@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.models import Role, User
 from app.security import hash_password, verify_password
+from app.services import platforms
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_-]{3,30}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-PLATFORM_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{2,50}$")
 MIN_PASSWORD_LENGTH = 8
 
 
@@ -66,8 +66,6 @@ def _validate(
     password: str,
     password_confirm: str | None,
     fide_id: str | None,
-    lichess_username: str | None,
-    chesscom_username: str | None,
 ) -> dict[str, str]:
     errors: dict[str, str] = {}
 
@@ -87,12 +85,7 @@ def _validate(
         errors["password_confirm"] = "Passwords don't match."
 
     if fide_id and not fide_id.isdigit():
-        errors["fide_id"] = "A FIDE ID contains digits only."
-    if lichess_username and not PLATFORM_NAME_RE.match(lichess_username):
-        errors["lichess_username"] = "That doesn't look like a Lichess username."
-    if chesscom_username and not PLATFORM_NAME_RE.match(chesscom_username):
-        errors["chesscom_username"] = "That doesn't look like a Chess.com username."
-
+        errors["fide_id"] = "A FIDE or SSF ID contains digits only."
     return errors
 
 
@@ -116,8 +109,6 @@ def create_user(
     username = username.strip()
     email = email.strip().lower()
     fide_id = (fide_id or "").strip() or None
-    lichess_username = (lichess_username or "").strip() or None
-    chesscom_username = (chesscom_username or "").strip() or None
 
     errors = _validate(
         db,
@@ -126,9 +117,12 @@ def create_user(
         password=password,
         password_confirm=password_confirm,
         fide_id=fide_id,
-        lichess_username=lichess_username,
-        chesscom_username=chesscom_username,
     )
+    # Lichess / Chess.com: a name, @name or profile link; checked and looked up
+    linked = platforms.resolve(
+        db, {"lichess_username": lichess_username, "chesscom_username": chesscom_username}
+    )
+    errors.update(linked.errors)
     if errors:
         raise RegistrationError(errors)
 
@@ -141,8 +135,8 @@ def create_user(
         password_hash=hash_password(password),
         role=role,
         fide_id=fide_id,
-        lichess_username=lichess_username,
-        chesscom_username=chesscom_username,
+        lichess_username=linked.values["lichess_username"],
+        chesscom_username=linked.values["chesscom_username"],
     )
     db.add(user)
     try:

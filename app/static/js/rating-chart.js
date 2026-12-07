@@ -1,15 +1,19 @@
 // Rating history chart for the dashboard.
-// Reads series from <script id="rating-data"> in the shape:
+// Reads series from <script id="rating-data"> (or, when it has data-src, loads them from
+// that URL as {series, problems}) in the shape:
 //   [{ platform: "lichess", time_control: "blitz", points: [["2026-01-03", 1650], ...] }, ...]
 // Renders a dependency-free SVG line chart with direct labels, legend and hover tooltip.
 (function () {
   const SVG_NS = "http://www.w3.org/2000/svg";
   const TIME_CONTROLS = ["bullet", "blitz", "rapid", "classical"]; // fixed color order
   const LABELS = { bullet: "Bullet", blitz: "Blitz", rapid: "Rapid", classical: "Classical" };
-  const PLATFORM_NAMES = { lichess: "Lichess", chesscom: "Chess.com", fide: "FIDE" };
+  const PLATFORM_NAMES = { lichess: "Lichess", chesscom: "Chess.com", fide: "ELO" };
   // FIDE calls its classical rating "Standard" and has no bullet rating
   const PLATFORM_LABELS = { fide: { classical: "Standard" } };
-  const UNSUPPORTED = { fide: { bullet: "Not rated by FIDE" } };
+  const UNSUPPORTED = {
+    fide: { bullet: "Not rated by FIDE" },
+    chesscom: { classical: "Not on Chess.com" },
+  };
   const HEIGHT = 300;
   const M = { top: 12, right: 84, bottom: 28, left: 44 };
   const DAY = 86400000;
@@ -18,20 +22,22 @@
   const chartEl = document.getElementById("rating-chart");
   const emptyEl = document.getElementById("rating-empty");
   const legendEl = document.getElementById("rating-legend");
+  const problemsEl = document.getElementById("rating-problems");
+  const sourcesEl = document.getElementById("rating-sources");
   if (!dataEl || !chartEl) return;
 
   // Platform keys are compared lowercase, so data-platform="FIDE" and "fide" both work
   const norm = (v) => String(v || "").toLowerCase();
 
-  const allSeries = JSON.parse(dataEl.textContent || "[]").map((s) => ({
+  const prepare = (list) => (list || []).map((s) => ({
     ...s,
     platform: norm(s.platform),
     points: s.points.map(([d, r]) => ({ t: new Date(d + "T00:00:00").getTime(), r })),
   }));
+  let allSeries = prepare(JSON.parse(dataEl.textContent || "[]"));
 
-  const params = new URLSearchParams(window.location.search);
   const state = {
-    platform: params.has("fide_id") ? "fide" : firstPlatformWithData() || "lichess",
+    platform: firstPlatformWithData() || "lichess",
     range: "365",
   };
 
@@ -146,6 +152,7 @@
     chartEl.querySelectorAll("svg, .chart-tooltip").forEach((n) => n.remove());
 
     if (!series.length) {
+      setEmptyTexts();
       emptyEl.hidden = false;
       legendEl.hidden = true;
       return;
@@ -293,6 +300,78 @@
     });
   }
 
+  function syncButtons(groupId, key, attr) {
+    document.querySelectorAll(`#${groupId} button`).forEach((b) =>
+      b.setAttribute("aria-pressed", String(norm(b.dataset[attr]) === state[key])));
+  }
+
+  // ---------- Loading the user's real ratings ----------
+  // The empty chart says what actually happened (only when accounts are linked)
+  const emptyTitle = document.getElementById("rating-empty-title");
+  const emptyText = document.getElementById("rating-empty-text");
+  const emptyLink = document.getElementById("rating-empty-link");
+  const linkedPlatforms = emptyText ? (emptyText.dataset.linked || "").split(",").filter(Boolean) : [];
+  let loading = false;
+
+  function setEmptyTexts() {
+    if (!emptyTitle || loading) return;
+    const name = PLATFORM_NAMES[state.platform] || state.platform;
+    const hasAny = allSeries.some((s) => s.platform === state.platform && s.points.length);
+    emptyLink.hidden = true;
+    if (hasAny) {
+      emptyTitle.textContent = "Nothing in this period";
+      emptyText.textContent = `No ${name} ratings in the chosen period. Choose a longer one, such as All, above the chart.`;
+    } else if (!linkedPlatforms.includes(state.platform)) {
+      emptyTitle.textContent = state.platform === "fide" ? "No FIDE/SSF ID added" : `No ${name} account linked`;
+      emptyText.textContent = state.platform === "fide"
+        ? "Add your FIDE ID or SSF member ID on My account to see your ELO ratings here."
+        : `Link your ${name} account on My account to see its ratings here.`;
+      emptyLink.hidden = false;
+    } else {
+      emptyTitle.textContent = `No ${name} ratings found`;
+      emptyText.textContent = `${name} didn't send any rated games for this account.`;
+    }
+  }
+
+  function showProblems(problems) {
+    if (!problemsEl) return;
+    problemsEl.innerHTML = "";
+    (problems || []).forEach((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      problemsEl.appendChild(li);
+    });
+    problemsEl.hidden = !problemsEl.children.length;
+  }
+
+  async function load(url) {
+    loading = true;
+    emptyEl.classList.add("is-loading");
+    let userPicked = false;
+    document.querySelectorAll("#platform-filter button").forEach((b) =>
+      b.addEventListener("click", () => { userPicked = true; }, { once: true }));
+    try {
+      const resp = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const data = await resp.json();
+      allSeries = prepare(data.series);
+      showProblems(data.problems);
+      if (sourcesEl && (data.sources || []).length) {
+        sourcesEl.textContent = "Source: " + data.sources.join(" · ");
+        sourcesEl.hidden = false;
+      }
+      if (!userPicked) {
+        state.platform = firstPlatformWithData() || state.platform;
+        syncButtons("platform-filter", "platform", "platform");
+      }
+    } catch (err) {
+      showProblems(["The ratings couldn't be loaded. Reload the page to try again."]);
+    }
+    loading = false;
+    emptyEl.classList.remove("is-loading");
+    render();
+  }
+
   bindSegmented("platform-filter", "platform", "platform");
   bindSegmented("range-filter", "range", "range");
 
@@ -305,5 +384,10 @@
   document.addEventListener("themechange", render);
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 
+  if (dataEl.dataset.src) {
+    loading = true; // keep "Loading ratings…" until the answer is in
+    emptyEl.classList.add("is-loading");
+  }
   render();
+  if (dataEl.dataset.src) load(dataEl.dataset.src);
 })();

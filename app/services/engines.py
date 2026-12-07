@@ -16,6 +16,7 @@ import stat
 import tarfile
 import uuid
 import zipfile
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from app.config import settings
 from app.models import Engine, User
 
 HANDSHAKE_TIMEOUT = 15  # seconds for the engine to answer "uci"
-MIN_THINK_SECONDS, MAX_THINK_SECONDS = 0.1, 30.0
+MIN_THINK_SECONDS, MAX_THINK_SECONDS = 0.1, 60.0
 MAX_LINES = 3
 ENGINE_OPTIONS = {"Threads": 1, "Hash": 64}  # modest defaults; several users share the CPU
 
@@ -194,14 +195,12 @@ def _format_score(score: chess.engine.PovScore) -> tuple[str, int | None, int | 
     return f"{cp / 100:+.2f}", cp, None
 
 
-async def analyse(engine: Engine, fen: str, seconds: float, lines: int = 1) -> list[Line]:
-    """Analyse one position. At most ENGINE_MAX_CONCURRENT engines run at a time."""
+def _prepare(engine: Engine, fen: str, seconds: float, lines: int):
+    """Check the request: (board, seconds, lines, program path)."""
     try:
         board = chess.Board(fen)
     except ValueError as exc:
         raise EngineError("That position is not valid.") from exc
-    if board.is_game_over():
-        return []
     seconds = min(max(seconds, MIN_THINK_SECONDS), MAX_THINK_SECONDS)
     lines = min(max(lines, 1), MAX_LINES)
     path = engine_path(engine)
@@ -209,32 +208,33 @@ async def analyse(engine: Engine, fen: str, seconds: float, lines: int = 1) -> l
         raise EngineError(
             f"The program for {engine.name} is missing — ask an admin to upload it again."
         )
+    return board, seconds, lines, path
 
-    async with _semaphore_for_loop():
-        try:
-            transport, uci = await asyncio.wait_for(
-                chess.engine.popen_uci(str(path)), timeout=HANDSHAKE_TIMEOUT
-            )
-        except (OSError, chess.engine.EngineError, TimeoutError) as exc:
-            raise EngineError(f"{engine.name} could not be started.") from exc
-        try:
-            options = {k: v for k, v in ENGINE_OPTIONS.items() if k in uci.options}
-            if options:
-                await uci.configure(options)
-            infos = await asyncio.wait_for(
-                uci.analyse(board, chess.engine.Limit(time=seconds), multipv=lines),
-                timeout=seconds + 15,
-            )
-        except (chess.engine.EngineError, chess.engine.EngineTerminatedError, TimeoutError) as exc:
-            raise EngineError(f"{engine.name} stopped unexpectedly.") from exc
-        finally:
-            try:
-                await asyncio.wait_for(uci.quit(), timeout=5)
-            except Exception:  # noqa: BLE001 — make sure the process is gone
-                transport.close()
 
+async def _start(engine: Engine, path: Path):
+    """Start the engine program and set the shared options. Returns (transport, protocol)."""
+    try:
+        transport, uci = await asyncio.wait_for(
+            chess.engine.popen_uci(str(path)), timeout=HANDSHAKE_TIMEOUT
+        )
+    except (OSError, chess.engine.EngineError, TimeoutError) as exc:
+        raise EngineError(f"{engine.name} could not be started.") from exc
+    options = {k: v for k, v in ENGINE_OPTIONS.items() if k in uci.options}
+    if options:
+        await uci.configure(options)
+    return transport, uci
+
+
+async def _stop(transport, uci) -> None:
+    try:
+        await asyncio.wait_for(uci.quit(), timeout=5)
+    except BaseException:  # noqa: BLE001 — also when cancelled: make sure the process is gone
+        transport.close()
+
+
+def _to_lines(board: chess.Board, infos) -> list[Line]:
     result = []
-    for info in infos if isinstance(infos, list) else [infos]:
+    for info in infos:
         if "score" not in info:
             continue
         text, cp, mate = _format_score(info["score"])
@@ -250,3 +250,63 @@ async def analyse(engine: Engine, fen: str, seconds: float, lines: int = 1) -> l
                  board.turn == chess.WHITE)
         )
     return result
+
+
+async def analyse(engine: Engine, fen: str, seconds: float, lines: int = 1) -> list[Line]:
+    """Analyse one position. At most ENGINE_MAX_CONCURRENT engines run at a time."""
+    board, seconds, lines, path = _prepare(engine, fen, seconds, lines)
+    if board.is_game_over():
+        return []
+
+    async with _semaphore_for_loop():
+        transport, uci = await _start(engine, path)
+        try:
+            infos = await asyncio.wait_for(
+                uci.analyse(board, chess.engine.Limit(time=seconds), multipv=lines),
+                timeout=seconds + 15,
+            )
+        except (chess.engine.EngineError, chess.engine.EngineTerminatedError, TimeoutError) as exc:
+            raise EngineError(f"{engine.name} stopped unexpectedly.") from exc
+        finally:
+            await _stop(transport, uci)
+    return _to_lines(board, infos if isinstance(infos, list) else [infos])
+
+
+STREAM_INTERVAL = 0.25  # seconds between updates sent to the browser
+
+
+async def analyse_stream(
+    engine: Engine, fen: str, seconds: float, lines: int = 1
+) -> AsyncIterator[tuple[list[Line], bool]]:
+    """Analyse one position and yield the lines as the engine deepens its search:
+    (lines, done) at most every STREAM_INTERVAL seconds, and once more with done=True
+    when the time is up. Stopping the iteration early (the browser went to another
+    position) stops the engine. At most ENGINE_MAX_CONCURRENT engines run at a time.
+    """
+    board, seconds, lines, path = _prepare(engine, fen, seconds, lines)
+    if board.is_game_over():
+        yield [], True
+        return
+
+    async with _semaphore_for_loop():
+        transport, uci = await _start(engine, path)
+        try:
+            analysis = await uci.analysis(
+                board, chess.engine.Limit(time=seconds), multipv=lines
+            )
+            last_sent, last_key = 0.0, None
+            loop = asyncio.get_running_loop()
+            with analysis:
+                async for _info in analysis:
+                    current = _to_lines(board, analysis.multipv)
+                    if not current:
+                        continue
+                    key = [(line.score, line.depth, line.pv_san) for line in current]
+                    if key != last_key and loop.time() - last_sent >= STREAM_INTERVAL:
+                        yield current, False
+                        last_sent, last_key = loop.time(), key
+                yield _to_lines(board, analysis.multipv), True
+        except (chess.engine.EngineError, chess.engine.EngineTerminatedError) as exc:
+            raise EngineError(f"{engine.name} stopped unexpectedly.") from exc
+        finally:
+            await _stop(transport, uci)

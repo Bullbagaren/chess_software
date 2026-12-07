@@ -1,17 +1,16 @@
 """Server-rendered HTML pages (Jinja2)."""
 
-import logging
 import random
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
-from app.integrations import fide
+from app.api.deps import CurrentUser
+from app.services import ratings
 from app.templating import templates
 
 router = APIRouter(include_in_schema=False)
-log = logging.getLogger(__name__)
 
 TIME_CONTROLS = ("bullet", "blitz", "rapid", "classical")
 
@@ -49,28 +48,29 @@ def _demo_rating_history() -> list[dict]:
 
 
 @router.get("/", response_class=HTMLResponse)
-async def dashboard(
-    request: Request, demo: bool = False, fide_id: str | None = None
-) -> HTMLResponse:
-    # TODO: load the user's real rating snapshots (and linked FIDE ID) from the database
-    rating_history = _demo_rating_history() if demo else []
-
-    # Temporary until accounts exist: /?fide_id=<id> shows that player's real FIDE ratings.
-    # On failure the FIDE tab shows the "No rating data yet" message; the reason is logged.
-    if fide_id:
-        try:
-            fide_series = await fide.get_rating_history(fide_id)
-            rating_history = [s for s in rating_history if s["platform"] != "fide"] + fide_series
-        except fide.FideError as exc:
-            log.warning("FIDE fetch for %s failed: %s", fide_id, exc)
-
+def dashboard(request: Request, user: CurrentUser, demo: bool = False) -> HTMLResponse:
+    """The page shows at once; the chart loads the real ratings from /dashboard/ratings."""
     return templates.TemplateResponse(
         request,
         "dashboard.html",
         {
             "active_page": "dashboard",
-            "rating_history": rating_history,
+            "demo": demo,
+            "rating_history": _demo_rating_history() if demo else [],
+            "linked": ratings.linked_accounts(user) if user else [],
             "recent_games": [],
             "tournaments": [],
         },
+    )
+
+
+@router.get("/dashboard/ratings")
+async def dashboard_ratings(user: CurrentUser) -> JSONResponse:
+    """Rating history of the logged-in user's linked Lichess / Chess.com / FIDE accounts."""
+    if user is None:
+        return JSONResponse({"error": "Log in first."}, status_code=401)
+    history = await ratings.rating_history(user)
+    return JSONResponse(
+        {"series": history.series, "problems": history.problems, "sources": history.sources},
+        headers={"Cache-Control": "no-store"},
     )

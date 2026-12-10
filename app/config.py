@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # Check linked Lichess / Chess.com usernames against the platforms' public APIs
     # (needs internet; off = names are only checked for their format)
     platform_lookup: bool = True
+    # Login cookie only sent over https. On for a public server (docker-compose.server.yml);
+    # off on the LAN, where the app is also used over plain http on port 8000
+    secure_cookies: bool = False
 
 
 @lru_cache

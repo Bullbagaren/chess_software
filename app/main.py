@@ -17,7 +17,7 @@ from app.api.routes import (
     tournaments,
 )
 from app.auth_gate import LoginRequiredMiddleware
-from app.config import session_secret
+from app.config import session_secret, settings
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -34,6 +34,7 @@ app.add_middleware(
     session_cookie="chess_session",
     max_age=14 * 24 * 3600,
     same_site="lax",
+    https_only=settings.secure_cookies,  # SECURE_COOKIES: the browser never sends it over http
 )
 
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")

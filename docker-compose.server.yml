@@ -5,10 +5,13 @@
 # Differences from the LAN setup:
 #   - Caddy listens on 80/443 with a Let's Encrypt certificate for DOMAIN
 #   - the app's own port 8000 is not published: everything goes through Caddy (https)
+#   - the login cookie is marked Secure, so browsers only send it over https
 
 services:
   app:
     ports: !reset []
+    environment:
+      SECURE_COOKIES: "true"
 
   https:
     ports: !override

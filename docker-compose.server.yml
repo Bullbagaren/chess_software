@@ -1,0 +1,26 @@
+# Public server with a domain: run with both files
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
+# Set DOMAIN in .env first, see Caddyfile.server.
+#
+# Differences from the LAN setup:
+#   - Caddy listens on 80/443 with a Let's Encrypt certificate for DOMAIN
+#   - the app's own port 8000 is not published: everything goes through Caddy (https)
+
+services:
+  app:
+    ports: !reset []
+
+  https:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment: !override
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env, e.g. DOMAIN=chess.example.org}
+    volumes: !override
+      - ./Caddyfile.server:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-config:

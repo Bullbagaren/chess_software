@@ -2,135 +2,185 @@
 
 Three pillars: **Tournament management**, **Game analysis**, and **Lichess / Chess.com integration** (auto-fetch games + rating/stat tracking).
 
-**Architecture:** a FastAPI (Python) backend that can be **self-hosted** on a home/club server and used by **multiple users over the local network** (or the internet behind a reverse proxy).
+**Architecture:** a FastAPI (Python) backend that can be **self-hosted** on a home/club server and used by **multiple users over the local network** (or the internet behind a reverse proxy, see section 9).
+
+`[x]` = done · `[ ]` = not done · *partly:* = started, the note says what is missing
 
 ---
 
 ## 0. Project setup & stack
-- [ ] Python 3.12+ project with `pyproject.toml` (uv or poetry), virtualenv
-- [ ] **FastAPI** + **Uvicorn** as the app server
-- [ ] **Pydantic v2** schemas for request/response models; `pydantic-settings` for config (`.env`)
-- [ ] **SQLAlchemy 2.0** (or SQLModel) ORM + **Alembic** migrations
-- [ ] Database: **SQLite** default for small setups, **PostgreSQL** option for multi-user / larger installs (configurable via `DATABASE_URL`)
-- [ ] **python-chess** for move validation, PGN/FEN parsing, opening detection, and the Stockfish UCI interface
-- [ ] **httpx** (async) for calls to Lichess / Chess.com
-- [ ] Frontend choice: server-rendered **Jinja2 + HTMX** (simplest to self-host, single container) *or* a separate SPA (React/Vue) talking to the API
-- [ ] Board UI: chessground (Lichess's board) or chessboard.js
-- [ ] Linting/formatting (ruff), type checking (mypy/pyright), **pytest** + `httpx.AsyncClient` test setup
-- [ ] Project layout: `app/api/` (routers), `app/models/`, `app/schemas/`, `app/services/`, `app/integrations/`, `app/engine/`, `app/tasks/`
-- [ ] Data model: User, Player, Tournament, Round, Pairing, Game, LinkedAccount, RatingSnapshot, AnalysisJob
+- [x] Python 3.12+ project with `pyproject.toml`, virtualenv
+- [x] **FastAPI** + **Uvicorn** as the app server
+- [x] `pydantic-settings` for config (`.env`)
+- [x] **SQLAlchemy 2.0** ORM + **Alembic** migrations (run automatically when the container starts)
+- [x] Database: **SQLite** default, **PostgreSQL** option (`DATABASE_URL`, compose profile `postgres`)
+- [x] **python-chess** for move validation, PGN/FEN parsing and the UCI engine interface
+- [x] **httpx** (async) for calls to Lichess / Chess.com / SSF / FIDE
+- [x] Frontend: server-rendered **Jinja2** + plain JavaScript (no build step)
+- [x] Board UI: own board (drag or click to move, promotion, resizable, flip)
+- [x] Linting/formatting (ruff), type checking (mypy), **pytest** test setup
+- [ ] Project layout: `app/api/`, `app/models/`, `app/services/`, `app/integrations/` — *partly:* `app/schemas/`, `app/engine/`, `app/tasks/` not needed so far
+- [ ] Data model — *partly:* User, TournamentPlayer, Tournament, TournamentTable, Round, Game, Engine exist; LinkedAccount, RatingSnapshot, AnalysisJob are empty placeholders
 
 ## 1. Multi-user, auth & self-hosting
-- [ ] User registration & login (password hashing with argon2/bcrypt)
-- [ ] Auth: session cookies (for HTMX frontend) or OAuth2 password flow + JWT (for SPA/API clients)
-- [ ] Roles & permissions: **admin** (server settings, users), **arbiter/organizer** (manage tournaments), **player** (own games & stats)
-- [ ] First-run setup: create initial admin account
-- [ ] Admin options: open registration vs. invite-only, user management
-- [ ] Data isolation: each user only sees/edits their own games, analyses, and linked accounts (shared: tournaments they're part of)
-- [ ] Bind to `0.0.0.0` with configurable host/port so other devices on the LAN can connect
-- [ ] CORS configuration (if a separate frontend is used)
-- [ ] **Dockerfile** + **docker-compose.yml** (app + optional Postgres) for one-command self-hosting
-- [ ] Bundle/install Stockfish inside the Docker image
-- [ ] Persistent volumes for database and uploaded PGNs
-- [ ] Docs for running behind a reverse proxy (Caddy/Nginx/Traefik) with HTTPS
-- [ ] Health check endpoint (`/health`) and structured logging
-- [ ] Backup/restore (DB dump + export command)
+- [x] User registration & login (argon2 password hashing)
+- [x] Auth: signed session cookies; login required for everything except public pages
+- [x] Roles & permissions: **admin**, **arbiter**, **functionary** (scans results), **player**
+- [x] First-run setup: create initial admin account (`/register` only while there are no users)
+- [x] Admin user management: create users, set roles, reset passwords (user picks their own at next login), remove users
+- [ ] Open registration vs. invite-only setting — *partly:* accounts are made by admins only
+- [ ] Data isolation per user — *partly:* not needed yet (no personal game library)
+- [x] Bind to `0.0.0.0`, configurable port, so other devices on the LAN can connect
+- [x] **Dockerfile** + **docker-compose.yml** (app + optional Postgres) for one-command self-hosting
+- [x] bbpPairings (FIDE Dutch Swiss) built into the Docker image
+- [ ] Stockfish bundled in the image — *partly:* admins upload engines (e.g. Stockfish) on the Engines page
+- [x] Persistent volume for database, engines and the session key
+- [x] HTTPS on the LAN with Caddy (own certificate authority, for the phone camera scanner)
+- [x] Health check endpoint (`/health`) + Docker HEALTHCHECK
+- [ ] Structured logging
+- [x] Backup/restore scripts (`scripts/backup.py`, `scripts/restore.py`)
+- [x] Session key: random per server, kept in `data/secret_key` (never the public default)
 
 ## 2. Players & profiles
-- [ ] Player profile (name, rating, club, optional FIDE ID) — can exist without a user account (e.g. tournament guests)
-- [ ] Link a Player to a User account
-- [ ] Link Lichess and/or Chess.com usernames to a profile
-- [ ] User settings (default platform, engine depth, theme)
+- [x] Tournament players with name, rating, club/team — no user account needed (guests)
+- [x] Tournament player linked to a user account (matched by username when added)
+- [x] Link Lichess and/or Chess.com accounts (username or profile link; looked up on the platform when saved)
+- [x] FIDE/SSF ID on the account (FIDE ID or SSF member ID)
+- [ ] User settings (default platform, engine depth) — *partly:* light/dark theme toggle; engine settings remembered in the browser
 
-## 3. Tournament creation & management (API + UI)
-- [ ] CRUD endpoints for tournaments (`/api/tournaments`)
-- [ ] Settings: name, date, location, time control, number of rounds
-- [ ] Formats
-  - [ ] Round robin (incl. double round robin)
-  - [ ] Swiss system (Dutch pairing rules)
-  - [ ] Knockout / bracket
-- [ ] Register / remove players; import player list (CSV upload)
-- [ ] Seeding by rating
-- [ ] Automatic pairing generation per round (color balance, no rematches)
-- [ ] Byes, withdrawals, forfeits, late entries
-- [ ] Manual pairing override (arbiter only)
-- [ ] Result entry by arbiter; optionally players report their own results (arbiter confirms)
-- [ ] Standings with tiebreaks (Buchholz, Sonneborn-Berger, direct encounter, wins)
+## 3. Tournament creation & management
+- [x] Create / modify / remove tournaments (UI; no JSON API)
+- [x] Settings: name, dates, location, time control, number of rounds
+- [x] Formats
+  - [x] Round robin (incl. double round robin, FIDE Berger tables)
+  - [x] Swiss system (FIDE Dutch via bbpPairings; byes left exactly as FIDE's program gives them)
+  - [x] Schackfyran (Monrad within tables, team standings, table layout)
+  - [ ] Knockout / bracket (`app/services/pairing/knockout.py` is empty)
+- [x] Add / withdraw / reinstate players
+- [ ] Import player list (CSV upload)
+- [x] Seeding by rating
+- [x] Automatic pairing per round (colour balance, no rematches)
+- [x] Byes (count as a win), withdrawals, late entries
+- [ ] Forfeits (result codes +/−, not counted as played games)
+- [x] Arbiter corrections after pairing: swap colours (FIDE 7.3, 10-move rule) and change players who sat at the wrong board (search by name; latest round only)
+- [x] Result entry by arbiter, with unsaved-change warnings
+- [x] Results scanned from QR codes on printed slips by phone camera (functionaries, arbiters, admins)
+- [ ] Players report their own results (arbiter confirms)
+- [x] Standings with tiebreaks: Buchholz (Swiss), Sonneborn-Berger (round robin), Monrad positions (Schackfyran)
+- [ ] More tiebreaks: direct encounter, number of wins, FIDE tie-break codes
 - [ ] Crosstable view
-- [ ] **Live updates** for pairings/standings via WebSocket or Server-Sent Events (everyone on the network sees changes instantly)
-- [ ] Attach PGN to each tournament game (upload or link from Lichess/Chess.com)
-- [ ] Export: pairings & standings as PDF/print view, all games as one PGN
-- [ ] Public read-only tournament page (no login needed, toggleable)
+- [x] Live updates: new results show up without reloading (polling)
+- [ ] Attach PGN to each tournament game
+- [x] Print view of pairings with result slips (QR codes)
+- [ ] Export standings as PDF, all games as one PGN
+- [x] Public read-only tournament page (no login needed)
+- [ ] Public page on/off per tournament
+- [x] **FIDE rating report** (TRF26) for finished tournaments, with FIDE data filled in from SSF / linked accounts
 
 ## 4. Game analysis
-- [ ] Import games: paste PGN, upload .pgn file, or pick from fetched online games (`POST /api/games/import`)
-- [ ] Interactive board: step through moves, flip board, keyboard navigation
-- [ ] Move list with variations, comments, NAGs (!, ?, !?, …)
-- [ ] **Server-side Stockfish** via `python-chess` (`chess.engine.popen_uci`, async)
-  - [ ] Live position analysis streamed to the browser over WebSocket (eval, best lines, multi-PV)
-  - [ ] Configurable depth/time limit and thread/hash settings
-- [ ] Full-game auto analysis as a **background job** (don't block requests)
-  - [ ] Job queue with limited concurrent engine processes (so multiple users don't overload the server)
-  - [ ] Job status endpoint + progress updates
+- [x] Import games: paste PGN or upload a .pgn file
+- [x] Interactive board: step through moves, flip board, keyboard navigation
+- [x] Move list one move per row (White, Black), comments; own lines played on the board
+- [ ] NAGs (!, ?, !?, …) shown in the move list
+- [x] **Server-side Stockfish** via `python-chess`
+  - [x] Live analysis streamed to the browser (Server-Sent Events): eval, best lines, multi-PV, eval bar
+  - [x] Configurable time limit and number of lines (Threads/Hash fixed at modest defaults)
+  - [x] Limit on engines running at once (`ENGINE_MAX_CONCURRENT`)
+- [ ] Full-game auto analysis as a **background job**
+  - [ ] Job queue + job status / progress
 - [ ] Move classification (best / good / inaccuracy / mistake / blunder)
 - [ ] Evaluation graph; click to jump to a move
 - [ ] Accuracy / average centipawn loss per player
-- [ ] Opening detection (ECO code + name)
-- [ ] Own variations & annotations; save annotated PGN
-- [ ] Personal game library: search/filter by opponent, opening, result, date, color, platform
-- [ ] Export analyzed game (annotated PGN, FEN, board image)
+- [ ] Opening detection (ECO code + name) — *partly:* shown when the PGN has an Opening header
+- [ ] Save annotated PGN with own variations
+- [ ] Personal game library: search/filter by opponent, opening, result, date, colour, platform
+- [ ] Export analysed game (annotated PGN, FEN, board image)
 - [ ] (Optional) Client-side Stockfish WASM fallback to reduce server load
 
 ## 5. Lichess integration (`app/integrations/lichess.py`)
-- [ ] Profile & current ratings — `GET https://lichess.org/api/user/{username}`
-- [ ] Rating history — `GET https://lichess.org/api/user/{username}/rating-history`
-- [ ] Most recent game as PGN — `GET https://lichess.org/api/games/user/{username}?max=1` (Accept: `application/x-chess-pgn`)
-- [ ] Last N games / games since a date (`max`, `since`, `perfType`)
-- [ ] Handle NDJSON streaming and rate limits (HTTP 429 → back off)
+- [x] Profile lookup when linking an account (exists / closed, correct capitals)
+- [x] Rating history — `GET /api/user/{username}/rating-history`
+- [x] Fallback when the history is hidden: current ratings + recent activity
+- [ ] Most recent game as PGN — `GET /api/games/user/{username}?max=1`
+- [ ] Last N games / games since a date
+- [ ] NDJSON streaming
+- [x] Rate limits / errors: shown as "couldn't be reached", other platforms still shown
 - [ ] (Optional) Lichess OAuth for private data / studies
 
 ## 6. Chess.com integration (`app/integrations/chesscom.py`)
-- [ ] Player profile — `GET https://api.chess.com/pub/player/{username}`
-- [ ] Stats (ratings per time control, best, W/L/D) — `GET https://api.chess.com/pub/player/{username}/stats`
-- [ ] Archive list — `GET https://api.chess.com/pub/player/{username}/games/archives`
+- [x] Profile lookup when linking an account (exists / closed, correct capitals)
+- [ ] Stats endpoint (ratings per time control, best, W/L/D)
+- [x] Archive list + monthly games → rating history (last 24 months, finished months cached)
 - [ ] Most recent game: latest monthly archive → last game → `pgn` field
-- [ ] Descriptive `User-Agent` header (required by Chess.com); serial requests, respect rate limits
-- [ ] Handle empty months / newest month with no games
+- [x] Generic `User-Agent`; serial requests
+- [x] Empty months / newest month with no games
 
 ## 7. Sync & stats tracking
-- [ ] `POST /api/sync/latest` — "Fetch my latest game" → opens it directly in the analysis board
-- [ ] **Scheduled background sync** for all users' linked accounts (APScheduler, or arq/Celery + Redis for bigger installs)
-- [ ] Shared, server-wide request throttling so many users don't hit Lichess/Chess.com rate limits
-- [ ] De-duplicate imported games (by platform game ID / URL)
-- [ ] Rating snapshots over time (per platform and time control)
-- [ ] Rating history chart (combined Lichess + Chess.com)
-- [ ] Stats dashboard
+- [ ] "Fetch my latest game" → opens it in the analysis board
+- [ ] Scheduled background sync for all users' linked accounts
+- [ ] Shared, server-wide request throttling
+- [ ] De-duplicate imported games
+- [ ] Rating snapshots stored over time (so history builds up where platforms share little)
+- [x] Rating history chart on the dashboard: Lichess, Chess.com and ELO (FIDE via SSF's API, FIDE website as fallback), credited to SSF
+- [ ] Stats dashboard (`/stats` page)
   - [ ] W/D/L overall, as white, as black
   - [ ] Performance by opening
   - [ ] Performance by time control
   - [ ] Results vs. opponent rating difference
   - [ ] Most frequent opponents
-  - [ ] Blunder rate / accuracy trends (from auto analysis)
-- [ ] Cache API responses (DB or Redis) to avoid repeat requests
+  - [ ] Blunder rate / accuracy trends
+- [x] Cache API responses (in memory; finished months kept longer)
 
 ## 8. Quality, testing & release
-- [ ] Unit tests: pairing algorithms, tiebreaks, PGN parsing, move classification
-- [ ] API tests with FastAPI test client (auth, permissions, data isolation between users)
-- [ ] Integration tests for Lichess / Chess.com clients (mocked with `respx`)
-- [ ] Error handling: unknown username, network failures, API downtime, engine crash
-- [ ] Auto-generated API docs (FastAPI `/docs`) reviewed and kept tidy
-- [ ] Security: rate-limit login, CSRF protection for cookie auth, secure secret key handling
-- [ ] Responsive UI (desktop + mobile/tablet for players at the board)
-- [ ] README: quick start (Docker), configuration reference, LAN access, reverse proxy + HTTPS guide
-- [ ] Release: versioned Docker image, upgrade path via Alembic migrations
+- [x] Unit tests: pairing (Swiss checked in Docker), standings, PGN parsing, TRF output
+- [x] API tests (auth, permissions, roles)
+- [x] Integration tests for Lichess / Chess.com / SSF clients (faked; tests never call the real sites)
+- [x] Error handling: unknown username, network failures, API downtime
+- [ ] Error handling: engine crash during analysis
+- [ ] Security: rate-limit login (see 9)
+- [ ] Security: CSRF — *partly:* SameSite=Lax cookies only
+- [x] Security: secret key handling (random per server)
+- [ ] Responsive UI — *partly:* scanner and public pages work on phones; check the rest
+- [ ] README: configuration reference, server guide (see 9)
+- [ ] Release: versioned Docker image, changelog
+- [ ] LICENSE file
+
+## 9. Hosting on a public server with a domain (`server` branch)
+Needed before the app is reachable from the internet; the LAN setup keeps working as it is.
+
+**Infrastructure (outside the repo)**
+- [ ] VPS (2 vCPU, 2–4 GB RAM) with Docker
+- [ ] Domain: A/AAAA record pointing at the server
+- [ ] Firewall: only 22 (SSH), 80 and 443 open
+- [ ] Unattended OS security updates
+
+**Must have**
+- [ ] Caddyfile for a domain: automatic Let's Encrypt certificate on 80/443 (`DOMAIN` in `.env`)
+- [ ] Compose override (`docker-compose.server.yml`): app port 8000 not published, only Caddy reaches the app
+- [ ] Uvicorn trusts forwarded headers only from Caddy (not `--forwarded-allow-ips '*'`)
+- [ ] Session cookie marked Secure (HTTPS only)
+- [ ] Rate-limit login: per IP and per username, short lockout
+- [ ] First admin: created before the server is reachable (`scripts/create_user.py`), or `/register` needs a one-time setup code from `.env`
+
+**Should have**
+- [ ] Setting to turn engine uploads off (uploaded engines run as programs on the server)
+- [ ] Security headers in Caddy: HSTS, `X-Content-Type-Options`, `frame-ancestors`, `Referrer-Policy`
+- [ ] Daily backups (cron) copied off the server; restore tested
+- [ ] Rebuild the image regularly for Python / library security fixes
+- [ ] Server setup guide in the README
+
+**Privacy (GDPR) — public pages show player names, often children in Schackfyran**
+- [ ] Public pages not indexed by search engines (`noindex` header, `robots.txt`)
+- [ ] Option to show only first name + last initial on public pages
+- [ ] Note for participants/parents that results are published, and who to contact to have a name removed
+- [ ] FIDE IDs / ratings not shown publicly beyond what is needed
 
 ---
 
-## Suggested order
-1. FastAPI skeleton, DB, Alembic, Docker (0)
-2. Auth, users & roles (1, 2) — needed for everything multi-user
-3. PGN import + analysis board + server-side Stockfish with job queue (4)
-4. Lichess + Chess.com fetching → feeds the analysis board (5, 6)
-5. Background sync, rating & stats tracking (7)
-6. Tournament management with live updates (3)
-7. Hardening, tests, docs, release (8)
+## Suggested order (from here)
+1. Server hosting essentials (9, must have) on the `server` branch
+2. Knockout pairing, forfeits, crosstable (3)
+3. Fetch latest game + background sync + rating snapshots (5, 6, 7)
+4. Full-game analysis jobs, eval graph, move classification (4)
+5. Stats page (7)
+6. Release polish: README, LICENSE, versioned image (8)

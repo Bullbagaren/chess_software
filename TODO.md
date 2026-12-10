@@ -157,7 +157,7 @@ Needed before the app is reachable from the internet; the LAN setup keeps workin
 **Must have**
 - [x] Caddyfile for a domain: automatic Let's Encrypt certificate on 80/443 (`DOMAIN` in `.env`)
 - [x] Compose override (`docker-compose.server.yml`): app port 8000 not published, only Caddy reaches the app
-- [ ] Uvicorn trusts forwarded headers only from Caddy (not `--forwarded-allow-ips '*'`)
+- [x] Uvicorn trusts forwarded headers only from Caddy (fixed address `CADDY_IP` on the compose network, `FORWARDED_ALLOW_IPS`)
 - [x] Session cookie marked Secure (HTTPS only): `SECURE_COOKIES=true`, set by the server compose file
 - [x] Rate-limit login: failed logins per account + address (5), per account (20), per address (50) in 15 minutes; 429 without checking the password
 - [ ] First admin: created before the server is reachable (`scripts/create_user.py`), or `/register` needs a one-time setup code from `.env`

@@ -15,6 +15,9 @@ services:
         required: false
     environment:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/chess.db}
+      # Only Caddy may tell the app the visitor's address and https (X-Forwarded-*); from
+      # anyone else these headers are ignored, so they can't fake their address
+      FORWARDED_ALLOW_IPS: ${CADDY_IP:-172.31.250.10}
     volumes:
       - chess-data:/app/data
 
@@ -33,6 +36,9 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
+    networks:
+      default:
+        ipv4_address: ${CADDY_IP:-172.31.250.10}   # fixed, so the app knows which address to trust
 
   db:
     image: postgres:16-alpine
@@ -50,6 +56,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed address range for the containers (Caddy gets a fixed address in it). If it clashes
+        # with a network you use, set DOCKER_SUBNET and CADDY_IP (inside it) in .env
+        - subnet: ${DOCKER_SUBNET:-172.31.250.0/24}
 
 volumes:
   caddy-data:      # Caddy's certificate authority — keep it, or devices must trust a new one

@@ -65,4 +65,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 
 # Apply database migrations, then start the server.
 # Bind to 0.0.0.0 so other devices on the network can reach it.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'"]
+# X-Forwarded-For / -Proto are only believed from the addresses in FORWARDED_ALLOW_IPS
+# (docker-compose.yml sets Caddy's); uvicorn's default is 127.0.0.1 only.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]

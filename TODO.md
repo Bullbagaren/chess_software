@@ -155,8 +155,8 @@ Needed before the app is reachable from the internet; the LAN setup keeps workin
 - [ ] Unattended OS security updates
 
 **Must have**
-- [ ] Caddyfile for a domain: automatic Let's Encrypt certificate on 80/443 (`DOMAIN` in `.env`)
-- [ ] Compose override (`docker-compose.server.yml`): app port 8000 not published, only Caddy reaches the app
+- [x] Caddyfile for a domain: automatic Let's Encrypt certificate on 80/443 (`DOMAIN` in `.env`)
+- [x] Compose override (`docker-compose.server.yml`): app port 8000 not published, only Caddy reaches the app
 - [ ] Uvicorn trusts forwarded headers only from Caddy (not `--forwarded-allow-ips '*'`)
 - [ ] Session cookie marked Secure (HTTPS only)
 - [ ] Rate-limit login: per IP and per username, short lockout
@@ -164,13 +164,13 @@ Needed before the app is reachable from the internet; the LAN setup keeps workin
 
 **Should have**
 - [ ] Setting to turn engine uploads off (uploaded engines run as programs on the server)
-- [ ] Security headers in Caddy: HSTS, `X-Content-Type-Options`, `frame-ancestors`, `Referrer-Policy`
+- [x] Security headers in Caddy: HSTS, `X-Content-Type-Options`, `frame-ancestors`, `Referrer-Policy`
 - [ ] Daily backups (cron) copied off the server; restore tested
 - [ ] Rebuild the image regularly for Python / library security fixes
 - [ ] Server setup guide in the README
 
 **Privacy (GDPR) — public pages show player names, often children in Schackfyran**
-- [ ] Public pages not indexed by search engines (`noindex` header, `robots.txt`)
+- [x] Public pages not indexed by search engines (`noindex` header, `robots.txt`)
 - [ ] Option to show only first name + last initial on public pages
 - [ ] Note for participants/parents that results are published, and who to contact to have a name removed
 - [ ] FIDE IDs / ratings not shown publicly beyond what is needed

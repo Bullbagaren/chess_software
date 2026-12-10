@@ -1,0 +1,53 @@
+# Caddy for a public server with a domain (used by docker-compose.server.yml).
+# The LAN setup uses ./Caddyfile instead.
+#
+# Before starting:
+#   - point the domain's DNS (A, and AAAA for IPv6) at this server
+#   - open ports 80 and 443 (Let's Encrypt checks the domain over port 80 or 443)
+#   - set in .env:  DOMAIN=chess.example.org
+#
+# Caddy then gets a free Let's Encrypt certificate for DOMAIN on its own, renews it
+# before it expires, and sends every http request to https.
+#
+# Clients connect straight to Caddy (no trusted proxies), so X-Forwarded-For / -Proto
+# sent by a client are replaced by Caddy's own before they reach the app.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Browsers only use https for this domain from now on (1 year)
+		Strict-Transport-Security "max-age=31536000"
+		# Don't guess file types; don't show the site inside other sites' frames
+		X-Content-Type-Options "nosniff"
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# The result scanner uses the camera on this site; nothing else is needed
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		# Keep player names (often children's) out of search engines
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Search engines: nothing to index
+	handle /robots.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+
+	handle {
+		# Live engine analysis (Server-Sent Events) is passed on as it arrives
+		reverse_proxy app:8000 {
+			flush_interval -1
+		}
+	}
+}
+
+# www.DOMAIN -> DOMAIN: uncomment if www has a DNS record too (without one, Caddy keeps
+# trying to get a certificate for it)
+# www.{$DOMAIN} {
+# 	redir https://{$DOMAIN}{uri} permanent
+# }

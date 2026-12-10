@@ -16,6 +16,18 @@
 </form>
 {% endmacro %}
 
+{# "Anna Andersson — board 3" / "… — table B · 2" / "… — bye": what the player search shows #}
+{% macro player_label(g, p) %}{{ p.name }}{% if p.team %} ({{ p.team }}){% endif %} — {{ "bye" if g.is_bye else ("table " ~ g.seat if g.table else "board " ~ g.board) }}{% endmacro %}
+
+{# A search box replacing the name while the row is edited (hidden until then) #}
+{% macro player_field(g, p, side) %}
+<input type="search" class="player-edit" hidden list="round-players-{{ g.round.number }}"
+       form="players-{{ g.id }}" data-target="{{ side }}_player"
+       data-current="{{ player_label(g, p) }}" data-current-id="{{ p.id }}"
+       placeholder="Start typing a name" spellcheck="false" autocomplete="off"
+       aria-label="{{ side | capitalize }} on {{ g.seat }}">
+{% endmacro %}
+
 {% block content %}
 <nav class="breadcrumb" aria-label="Breadcrumb"><a href="/tournaments">Tournaments</a> / {{ t.name }}</nav>
 
@@ -32,6 +44,10 @@
        title="Pairings, results and standings anyone can see without logging in">Public page ↗</a>
     {% endif %}
     {{ tm.modify_button(t, size="", style="btn-ghost") }}
+    {% if is_arbiter and t.status == "finished" %}
+    <a class="btn btn-primary" href="/tournaments/{{ t.id }}/fide-report"
+       title="The tournament report file (TRF) for FIDE rating">FIDE report</a>
+    {% endif %}
     {% if can_pair and t.format in pairable_formats and not missing_warning %}
       <div class="pair-action">
         {{ pair_form("Pair round " ~ t.next_round_number) }}
@@ -158,10 +174,16 @@
             </tr>
           </thead>
           <tbody>
+            {# The latest round: arbiters can change who played (wrong opponent) #}
+            {% set editable_round = is_arbiter and r is sameas t.paired_rounds[-1] %}
             {% for g in r.games %}
+            {% set can_change = editable_round and not (g.is_bye and t.format == "swiss") %}
             <tr class="{{ 'is-missing' if not g.is_bye and not g.result }}{{ ' just-updated' if fb and g.id in fb.games }}"{% if not g.is_bye %} data-game-id="{{ g.id }}" data-result="{{ g.result or '' }}"{% endif %}>
               <td class="nowrap">{{ g.seat }}</td>
-              <td class="right">{{ g.white.name }}{% if g.white.team %} <span class="subtle small">({{ g.white.team }})</span>{% endif %}</td>
+              <td class="right player-cell">
+                <span class="player-view">{{ g.white.name }}{% if g.white.team %} <span class="subtle small">({{ g.white.team }})</span>{% endif %}</span>
+                {% if can_change %}{{ player_field(g, g.white, "white") }}{% endif %}
+              </td>
               <td class="center">
                 {% if g.is_bye %}
                   <span class="subtle">bye</span>
@@ -176,14 +198,28 @@
                   <span class="result-text">{{ t.result_labels.get(g.result, "—") if g.result else "—" }}</span>
                 {% endif %}
               </td>
-              <td>{% if g.black %}{{ g.black.name }}{% if g.black.team %} <span class="subtle small">({{ g.black.team }})</span>{% endif %}{% endif %}</td>
+              <td class="player-cell">
+                {% if g.black %}
+                <span class="player-view">{{ g.black.name }}{% if g.black.team %} <span class="subtle small">({{ g.black.team }})</span>{% endif %}</span>
+                {% if can_change %}{{ player_field(g, g.black, "black") }}{% endif %}
+                {% endif %}
+              </td>
               {% if is_arbiter %}
               <td class="col-action">
-                {% if not g.is_bye %}
-                <button type="submit" form="swap-{{ g.id }}" class="btn btn-ghost btn-sm swap-colours"
-                        title="Swap colours: the players sat with the wrong colours"
-                        aria-label="Swap colours: {{ g.white.name }} – {{ g.black.name }}">⇄ Colours</button>
-                {% endif %}
+                <div class="row-actions">
+                  {% if not g.is_bye %}
+                  <button type="submit" form="swap-{{ g.id }}" class="btn btn-ghost btn-sm swap-colours row-view"
+                          title="Swap colours: the players sat with the wrong colours"
+                          aria-label="Swap colours: {{ g.white.name }} – {{ g.black.name }}">⇄ Colours</button>
+                  {% endif %}
+                  {% if can_change %}
+                  <button type="button" class="btn btn-ghost btn-sm row-view" data-edit-players="{{ g.id }}"
+                          title="Change a player: they sat down against the wrong opponent"
+                          aria-label="Change players: {{ g.white.name }}{% if g.black %} – {{ g.black.name }}{% endif %}">✎ Players</button>
+                  <button type="submit" form="players-{{ g.id }}" class="btn btn-primary btn-sm row-edit" hidden>Save</button>
+                  <button type="button" class="btn btn-ghost btn-sm row-edit" data-cancel-players="{{ g.id }}" hidden>Cancel</button>
+                  {% endif %}
+                </div>
               </td>
               {% endif %}
             </tr>
@@ -206,6 +242,25 @@
           action="/tournaments/{{ t.id }}/rounds/{{ r.number }}/games/{{ g.id }}/swap-colours"
           data-confirm="Swap colours on {{ 'table ' ~ g.table ~ ', board ' ~ g.board if g.table else 'board ' ~ g.board }}? {{ g.black.name }} gets White and {{ g.white.name }} Black.&#10;&#10;FIDE: if fewer than 10 moves have been played by both players, the game is restarted with the correct colours instead. Swap only when 10 or more moves have been played with the wrong colours.{% if g.result %}&#10;&#10;The result stays with the players.{% endif %}"></form>
     {% endfor %}
+
+    {# Change players (latest round): one form per game; the search boxes in the row belong to it #}
+    {% if r is sameas t.paired_rounds[-1] %}
+    {% for g in r.games if not (g.is_bye and t.format == "swiss") %}
+    <form id="players-{{ g.id }}" method="post" class="players-form"
+          action="/tournaments/{{ t.id }}/rounds/{{ r.number }}/games/{{ g.id }}/players"
+          data-confirm="Change the players?">
+      <input type="hidden" name="white_player">
+      <input type="hidden" name="black_player">
+    </form>
+    {% endfor %}
+    <datalist id="round-players-{{ r.number }}">
+      {% for g in r.games if not (g.is_bye and t.format == "swiss") %}
+        {% for p in [g.white, g.black] if p %}
+        <option value="{{ player_label(g, p) }}" data-id="{{ p.id }}" data-seat="{{ g.seat }}"></option>
+        {% endfor %}
+      {% endfor %}
+    </datalist>
+    {% endif %}
     {% endif %}
   {% endif %}
 </section>
@@ -229,6 +284,55 @@
 </section>
 {% endif %}
 {# Ask before removing the tournament or swapping colours #}
+<script>
+  // Change players: "✎ Players" turns the row's names into search boxes (the browser's
+  // dropdown filters the round's players while typing). The chosen player's id goes into the
+  // game's hidden form field; text that isn't one of the suggestions can't be saved.
+  document.querySelectorAll("[data-edit-players]").forEach((editButton) => {
+    const gameId = editButton.dataset.editPlayers;
+    const form = document.getElementById(`players-${gameId}`);
+    const row = editButton.closest("tr");
+    const fields = [...row.querySelectorAll(".player-edit")];
+    const list = document.getElementById(fields[0].getAttribute("list"));
+    const ids = new Map([...list.options].map((o) => [o.value, o.dataset.id]));
+
+    const setEditing = (on) => {
+      row.classList.toggle("is-editing", on);
+      row.querySelectorAll(".player-view, .row-view").forEach((n) => { n.hidden = on; });
+      row.querySelectorAll(".player-edit, .row-edit").forEach((n) => { n.hidden = !on; });
+      fields.forEach((f) => { f.value = f.dataset.current; f.setCustomValidity(""); });
+      sync();
+    };
+    function sync() {
+      const changes = [];
+      fields.forEach((f) => {
+        const hidden = form.elements[f.dataset.target];
+        const id = ids.get(f.value) || "";
+        hidden.value = id && id !== f.dataset.currentId ? id : "";
+        f.setCustomValidity(f.value && !id ? "Pick a player from the list." : (!f.value ? "Choose a player." : ""));
+        if (hidden.value) changes.push(`${f.dataset.current.split(" — ")[0]} → ${f.value}`);
+      });
+      form.dataset.confirm = "Change the players?\n\n" + changes.join("\n") +
+        "\n\nA player taken from another board swaps seats with the one they replace. " +
+        "Results already entered for the games involved are cleared.";
+    }
+    fields.forEach((f) => {
+      f.addEventListener("input", sync);
+      f.addEventListener("focus", () => f.select());  // typing replaces the current name
+      f.addEventListener("keydown", (e) => { if (e.key === "Escape") setEditing(false); });
+    });
+    form.addEventListener("submit", (e) => {
+      sync();
+      if (![...form.elements].some((el) => el.type === "hidden" && el.value)) {
+        e.preventDefault();  // nothing changed: no question, just close
+        e.stopImmediatePropagation();
+        setEditing(false);
+      }
+    }, true);  // before the confirm question
+    editButton.addEventListener("click", () => { setEditing(true); fields[0].focus(); });
+    row.querySelector("[data-cancel-players]").addEventListener("click", () => setEditing(false));
+  });
+</script>
 <script>
   document.querySelectorAll("form[data-confirm]").forEach((form) => {
     form.addEventListener("submit", (e) => {

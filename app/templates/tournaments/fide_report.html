@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}FIDE report · {{ t.name }} · Chess Software{% endblock %}
+
+{% macro err(name) %}{% if errors.get(name) %}<p class="field-error">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="/tournaments">Tournaments</a> / <a href="/tournaments/{{ t.id }}">{{ t.name }}</a> / FIDE report
+</nav>
+
+<section class="page-head">
+  <div>
+    <h1>FIDE report</h1>
+    <p class="subtle">
+      The tournament report file (TRF, FIDE's 2026 format) that the rating officer uploads to FIDE.
+      Check the details below, then download the file.
+    </p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="/tournaments/{{ t.id }}">Back to tournament</a>
+    <a class="btn btn-primary" href="/tournaments/{{ t.id }}/fide-report.trf" download>Download TRF</a>
+  </div>
+</section>
+
+{% if fill %}
+<div class="flash flash-info report-fill" role="status">
+  <span class="flash-icon" aria-hidden="true">i</span>
+  <div>
+    {% if fill.unreachable %}
+      <p>SSF couldn't be reached, so some players may not have been looked up. Try again later.</p>
+    {% endif %}
+    <p>Filled in from SSF / linked accounts: {{ fill.filled | length }} player{{ "s" if fill.filled | length != 1 }}.
+       Fields you had typed in were kept.</p>
+    {% if fill.ambiguous %}
+      <p>Several SSF members share the name of: <strong>{{ fill.ambiguous | join(", ") }}</strong> — fill in their FIDE ID by hand.</p>
+    {% endif %}
+    {% if fill.not_found %}
+      <p>No FIDE-registered SSF member found for: {{ fill.not_found | join(", ") }}.</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if checks %}
+<ul class="report-checks" aria-label="Things to check">
+  {% for c in checks %}
+  <li class="is-{{ c.level }}">{{ c.text }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<form method="post" action="/tournaments/{{ t.id }}/fide-report" class="form" autocomplete="off">
+  <section class="card report-card" aria-labelledby="report-tournament">
+    <h2 id="report-tournament">Tournament</h2>
+    <dl class="report-facts">
+      <dt>Dates</dt><dd>{{ t.start_date }}{% if t.end_date %} – {{ t.end_date }}{% endif %}</dd>
+      <dt>Type</dt><dd>{{ t.format_label }}</dd>
+      <dt>Rounds</dt><dd>{{ t.paired_rounds | length }} (round dates: the days the rounds were paired)</dd>
+      <dt>Time control</dt><dd>{{ t.time_control or "—" }} <span class="subtle small">· ratings from the {{ rating_kind }} list · change it on the Modify page</span></dd>
+    </dl>
+    <div class="field-row">
+      <div class="field{% if errors.get('city') %} has-error{% endif %}">
+        <label for="city">City</label>
+        <input id="city" name="city" value="{{ t.city or t.location or '' }}">
+      </div>
+      <div class="field{% if errors.get('federation') %} has-error{% endif %}">
+        <label for="federation">Federation</label>
+        <input id="federation" name="federation" value="{{ t.federation or '' }}" maxlength="3"
+               placeholder="SWE" class="input-short">
+        {{ err("federation") }}
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="chief_arbiter">Chief arbiter</label>
+        <input id="chief_arbiter" name="chief_arbiter" value="{{ t.chief_arbiter or '' }}"
+               placeholder="Name and FIDE ID, e.g. Anna Andersson 1712345">
+      </div>
+      <div class="field">
+        <label for="deputy_arbiters">Deputy arbiters <span class="optional">optional</span></label>
+        <textarea id="deputy_arbiters" name="deputy_arbiters" rows="2"
+                  placeholder="One per line: name and FIDE ID">{{ t.deputy_arbiters or '' }}</textarea>
+      </div>
+    </div>
+  </section>
+
+  <section class="card table-card" aria-labelledby="report-players">
+    <div class="card-head padded">
+      <h2 id="report-players">Players <span class="count">{{ players | length }}</span></h2>
+      <button class="btn btn-ghost" type="submit" formaction="/tournaments/{{ t.id }}/fide-report/fill"
+              title="Looks up empty fields: by the player's linked account, their FIDE ID, or their name in SSF's member register">
+        Fill in from SSF / linked accounts
+      </button>
+    </div>
+    <p class="subtle small padded-x">
+      FIDE identifies players by their FIDE ID; the other fields are for information. Filling in only
+      changes empty fields — check the result, especially for common names.
+    </p>
+    <div class="table-scroll">
+      <table class="table report-table">
+        <thead>
+          <tr>
+            <th scope="col" class="col-narrow">#</th>
+            <th scope="col" title="Written in the file as Lastname, Firstname">Player</th>
+            <th scope="col">FIDE ID</th>
+            <th scope="col">Fed.</th>
+            <th scope="col">Sex</th>
+            <th scope="col">Title</th>
+            <th scope="col">FIDE rating</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in players %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ p.name }}{% if p.team %} <span class="subtle small">({{ p.team }})</span>{% endif %}</td>
+            <td class="{{ 'has-error' if errors.get('fide_id_' ~ p.id) }}">
+              <input name="fide_id_{{ p.id }}" value="{{ p.fide_id or '' }}" inputmode="numeric" maxlength="11"
+                     class="input-id" aria-label="FIDE ID of {{ p.name }}">
+              {{ err("fide_id_" ~ p.id) }}
+            </td>
+            <td class="{{ 'has-error' if errors.get('federation_' ~ p.id) }}">
+              <input name="federation_{{ p.id }}" value="{{ p.federation or '' }}" maxlength="3"
+                     class="input-fed" aria-label="Federation of {{ p.name }}">
+              {{ err("federation_" ~ p.id) }}
+            </td>
+            <td>
+              <select name="sex_{{ p.id }}" aria-label="Sex of {{ p.name }}">
+                <option value="" {% if not p.sex %}selected{% endif %}>—</option>
+                <option value="m" {% if p.sex == "m" %}selected{% endif %}>m</option>
+                <option value="w" {% if p.sex == "w" %}selected{% endif %}>w</option>
+              </select>
+            </td>
+            <td>
+              <select name="title_{{ p.id }}" aria-label="Title of {{ p.name }}">
+                <option value="" {% if not p.title %}selected{% endif %}>—</option>
+                {% for title in titles %}
+                <option value="{{ title }}" {% if p.title == title %}selected{% endif %}>{{ title }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td class="{{ 'has-error' if errors.get('fide_rating_' ~ p.id) }}">
+              <input name="fide_rating_{{ p.id }}" value="{{ p.fide_rating or '' }}" inputmode="numeric" maxlength="4"
+                     class="input-rating" aria-label="FIDE rating of {{ p.name }}">
+              {{ err("fide_rating_" ~ p.id) }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-actions padded">
+      <button class="btn btn-primary" type="submit">Save</button>
+      <span class="subtle small">Save before downloading: the file is made from the saved details.</span>
+    </div>
+  </section>
+</form>
+{% endblock %}

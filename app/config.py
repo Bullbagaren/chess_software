@@ -1,6 +1,16 @@
+import logging
+import os
+import secrets
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+log = logging.getLogger(__name__)
+
+# Keys that are public (in the code or the docs) and so protect nothing
+WEAK_SECRET_KEYS = {"", "change-me", "changeme", "secret", "dev"}
+SECRET_KEY_FILE = "secret_key"
 
 
 class Settings(BaseSettings):
@@ -9,7 +19,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./data/chess.db"
-    secret_key: str = "change-me"
+    # Signs the login cookie. Leave it unset: a random key is then made on the first start
+    # and kept in <data_dir>/secret_key (see session_secret below).
+    secret_key: str = ""
     # FIDE Dutch Swiss pairing engine (bbpPairings), installed in the Docker image
     bbppairings_path: str = "/usr/local/bin/bbpPairings"
     # Persistent files (uploaded chess engines live in <data_dir>/engines)
@@ -29,3 +41,49 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+def session_secret(config: Settings = settings) -> str:
+    """The key that signs the login cookie.
+
+    Anyone who knows it can make a cookie that logs them in as any user, so it must never
+    be a value from the code. SECRET_KEY is used when it is set to something of its own;
+    otherwise a random key is made once and kept in <data_dir>/secret_key (readable only
+    by the app), so logins survive restarts.
+    """
+    configured = config.secret_key.strip()
+    if configured and configured.lower() not in WEAK_SECRET_KEYS:
+        return configured
+    if configured:
+        log.warning("SECRET_KEY is set to a public default and is ignored; using %s/%s",
+                    config.data_dir, SECRET_KEY_FILE)
+    path = Path(config.data_dir) / SECRET_KEY_FILE
+    try:
+        return _read_key(path)
+    except FileNotFoundError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = secrets.token_urlsafe(64)
+    try:
+        # O_EXCL: if two processes start at once, only one writes; the other reads its key
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return _read_key(path, wait=True)  # the other process may still be writing it
+    with os.fdopen(fd, "w") as f:
+        f.write(key)
+    log.info("Made a new session key in %s", path)
+    return key
+
+
+def _read_key(path: Path, wait: bool = False) -> str:
+    import time
+
+    key = path.read_text().strip()
+    for _ in range(40 if wait else 0):
+        if key:
+            break
+        time.sleep(0.05)
+        key = path.read_text().strip()
+    if len(key) < 32:
+        raise RuntimeError(f"{path} holds a key that is too short; delete it to make a new one.")
+    return key

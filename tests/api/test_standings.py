@@ -155,7 +155,8 @@ def test_schackfyran_results_are_shown_as_monrad_points():
     client = client_for(organizer)
     pair(client, tid, 1)
     page = client.get(f"/tournaments/{tid}").text
-    options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', page)
+    results_form = page.split('id="round-results"')[1].split("</form>")[0]  # the result dropdowns
+    options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', results_form)
     shown = {label for value, label in options if value}
     assert shown == {"3-1", "2-2", "1-3"}  # white's points first
     assert ">1-0<" not in page and ">0-1<" not in page
@@ -184,7 +185,8 @@ def test_other_formats_keep_chess_results():
     client = client_for(organizer)
     pair(client, tid, 1)
     page = client.get(f"/tournaments/{tid}").text
-    options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', page)
+    results_form = page.split('id="round-results"')[1].split("</form>")[0]  # the result dropdowns
+    options = re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>', results_form)
     assert {label for value, label in options if value} == {"1-0", "½-½", "0-1"}
 
 

@@ -1,6 +1,7 @@
 """Pairing rounds and recording results."""
 
 import random
+from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
@@ -215,6 +216,81 @@ def swap_colours(db: Session, game: Game) -> None:
     game.white, game.black = game.black, game.white
     game.result = flip_result(game.result)
     db.commit()
+
+
+@dataclass
+class PlayerChange:
+    games: list[Game]  # every game that changed: the edited one first
+    cleared: list[Game]  # games whose result was cleared (it belonged to the wrong pairing)
+
+
+def seats(rnd: Round) -> dict[int, tuple[Game, str]]:
+    """player id -> (game, "white" / "black") in this round."""
+    out: dict[int, tuple[Game, str]] = {}
+    for g in rnd.games:
+        out[g.white_id] = (g, "white")
+        if g.black_id is not None:
+            out[g.black_id] = (g, "black")
+    return out
+
+
+def change_players(
+    db: Session, rnd: Round, game: Game, white_id: int | None, black_id: int | None
+) -> PlayerChange:
+    """Players sat down against the wrong opponent and played: record the game as played.
+
+    `white_id` / `black_id`: who actually played (None = unchanged). A player taken from
+    another game swaps seats with the one they replace, so everyone still has one game.
+    Results already entered for the games involved are cleared (they were for the wrong
+    pairing). Only the latest round can be changed: later pairings are based on the games
+    played. In Swiss the bye stays with the player the FIDE pairing program gave it to.
+    """
+    tournament = rnd.tournament
+    if rnd is not tournament.paired_rounds[-1]:
+        raise ValueError(
+            f"Round {rnd.number + 1} has already been paired, so round {rnd.number} "
+            "can no longer be changed."
+        )
+    swiss = tournament.format == TournamentFormat.SWISS
+    if swiss and game.is_bye:
+        raise ValueError("In a Swiss tournament the bye is given by the FIDE pairing and can't be moved.")
+    if white_id is not None and white_id == black_id:
+        raise ValueError("A player can't play against themselves.")
+    touched = [game]
+    try:
+        for side, wanted in (("white", white_id), ("black", black_id)):
+            current = getattr(game, f"{side}_id")
+            if wanted is None or current is None or wanted == current:
+                continue
+            where = seats(rnd)
+            if wanted not in where:
+                raise ValueError("Choose the player from the list of this round's players.")
+            other, other_side = where[wanted]
+            if other is game:
+                raise ValueError(
+                    "These two already play each other. If they have the wrong colours, "
+                    "use ⇄ Colours."
+                )
+            if swiss and other.is_bye:
+                raise ValueError(
+                    "In a Swiss tournament the bye is given by the FIDE pairing and can't be moved."
+                )
+            setattr(game, f"{side}_id", wanted)
+            setattr(other, f"{other_side}_id", current)
+            if other not in touched:
+                touched.append(other)
+    except ValueError:
+        db.rollback()
+        raise
+    cleared = []
+    for g in touched:
+        if not g.is_bye and g.result and len(touched) > 1:
+            g.result = None
+            cleared.append(g)
+    db.commit()
+    for g in touched:
+        db.refresh(g)
+    return PlayerChange(games=touched if len(touched) > 1 else [], cleared=cleared)
 
 
 def save_results(db: Session, rnd: Round, results: dict[int, str]) -> list[int]:

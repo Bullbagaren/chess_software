@@ -1,8 +1,9 @@
 """Tournament pages: list, create, detail, and the (not yet implemented) modify page."""
 
+from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func, select
@@ -338,6 +339,64 @@ def swap_colours(
         if game.result:
             text += f" The result is kept with the players ({tournament.result_labels[game.result]})."
         feedback = {"kind": "success", "text": text, "games": [game.id]}
+    request.session[RESULTS_FEEDBACK] = {"round": number, **feedback}
+    return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
+
+
+def _seat_text(game) -> str:
+    if game.is_bye:
+        return "the bye"
+    return f"table {game.table}, board {game.board}" if game.table else f"board {game.board}"
+
+
+def _player_id(raw: str) -> int | None:
+    """The hidden id field of a player search box; empty = unchanged."""
+    raw = raw.strip()
+    if not raw:
+        return None
+    if not raw.isdigit():
+        raise ValueError("Choose the player from the suggestions: start typing a name.")
+    return int(raw)
+
+
+@router.post("/{tournament_id}/rounds/{number}/games/{game_id}/players", response_model=None)
+def change_players(
+    request: Request, tournament_id: int, number: int, game_id: int, db: DbSession,
+    user: CurrentUser,
+    white_player: Annotated[str, Form()] = "", black_player: Annotated[str, Form()] = "",
+) -> RedirectResponse:
+    """Players sat down against the wrong opponent and played: record the game as played."""
+    if user is None:
+        return _login_redirect(request)
+    tournament = _get_or_404(db, tournament_id)
+    if not rounds_service.can_arbitrate(user, tournament):
+        raise HTTPException(status_code=403, detail="Only admins and arbiters can change players.")
+    rnd = next((r for r in tournament.paired_rounds if r.number == number), None)
+    game = next((g for g in rnd.games if g.id == game_id), None) if rnd else None
+    if game is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    try:
+        change = rounds_service.change_players(
+            db, rnd, game, _player_id(white_player), _player_id(black_player)
+        )
+    except ValueError as exc:
+        feedback = {"kind": "error", "text": str(exc), "games": [game.id]}
+    else:
+        if not change.games:
+            feedback = {"kind": "info", "games": [], "text": "Nothing changed — the same players were chosen."}
+        else:
+            parts = []
+            for g in change.games:
+                if g.is_bye:
+                    parts.append(f"{g.white.name} has the bye")
+                else:
+                    parts.append(f"{_seat_text(g)}: {g.white.name} – {g.black.name}")
+            text = "Players changed — " + "; ".join(parts) + "."
+            if change.cleared:
+                boards = " and ".join(_seat_text(g) for g in change.cleared)
+                text += f" The result on {boards} was cleared — enter it again."
+            text += " Reprint the slips for these boards if you scan results."
+            feedback = {"kind": "success", "text": text, "games": [g.id for g in change.games]}
     request.session[RESULTS_FEEDBACK] = {"round": number, **feedback}
     return RedirectResponse(f"/tournaments/{tournament_id}?round={number}#rounds", status_code=303)
 

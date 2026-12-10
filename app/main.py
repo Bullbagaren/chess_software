@@ -9,6 +9,7 @@ from app.api.routes import (
     admin,
     analysis,
     auth,
+    fide_report,
     health,
     pages,
     public,
@@ -16,7 +17,7 @@ from app.api.routes import (
     tournaments,
 )
 from app.auth_gate import LoginRequiredMiddleware
-from app.config import settings
+from app.config import session_secret
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -29,7 +30,7 @@ app.add_middleware(LoginRequiredMiddleware)
 # Signed session cookie that remembers who is logged in (14 days)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=settings.secret_key,
+    secret_key=session_secret(),  # random per server unless SECRET_KEY is set
     session_cookie="chess_session",
     max_age=14 * 24 * 3600,
     same_site="lax",
@@ -40,6 +41,7 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 app.include_router(health.router)
 app.include_router(pages.router)
 app.include_router(auth.router)
+app.include_router(fide_report.router)
 app.include_router(tournaments.router)
 app.include_router(analysis.router)
 app.include_router(admin.router)

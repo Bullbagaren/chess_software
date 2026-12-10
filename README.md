@@ -11,6 +11,10 @@ docker compose up -d --build
 - `http://<this computer's address>:8000`: the app
 - `https://<this computer's address>:8443`: the same app over https (needed for the result scanner's camera, see below)
 
+Logins are signed with a random key made on the first start and kept in `data/secret_key`
+(in the Docker volume). Keep that file private; deleting it logs everyone out. To use a key
+of your own, set `SECRET_KEY` in `.env`.
+
 ## Scanning results with a camera
 
 Print the pairings of a round (**Print pairings** on the round, admins/arbiters) and cut out the slips.

@@ -114,3 +114,29 @@ async def get_rating_history(player_id: str, today: date | None = None) -> Histo
     history = History(build_series(elos), source=SOURCE)
     _results.put(player_id, history)
     return history
+
+
+# ---------------------------------------------------------------- players (FIDE report)
+
+async def player(http, player_id: str, day: date) -> dict | None:
+    """SSF's data for a FIDE ID or SSF member ID on a given day; None if SSF knows neither."""
+    for lookup in LOOKUPS:
+        try:
+            found = await get_json(http, f"{BASE_URL}/{lookup}/{player_id}/date/{day.isoformat()}")
+        except AccountNotFound:
+            continue
+        if isinstance(found, dict):
+            return found
+    return None
+
+
+async def search(http, first_name: str, last_name: str) -> list[dict]:
+    """SSF members with this first and last name (SSF matches the start of the names)."""
+    from urllib.parse import quote
+
+    url = f"{BASE_URL}/player/fornamn/{quote(first_name, safe='')}/efternamn/{quote(last_name, safe='')}"
+    try:
+        found = await get_json(http, url)
+    except AccountNotFound:
+        return []
+    return found if isinstance(found, list) else []

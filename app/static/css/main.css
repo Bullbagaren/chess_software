@@ -1445,6 +1445,14 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 .flash-success { border-color: #0ca30c; }
 .flash-info .flash-icon { background: var(--focus); }
 .results-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--btn-gap); }
+/* Change players: the row's names become search boxes */
+.row-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.games-table .player-edit {
+  width: 100%; min-width: 200px; padding: 6px 8px; font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 0;
+}
+.games-table .player-edit:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.games-table tr.is-editing { background: var(--accent-soft); }
 .unsaved-note { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 600; }
 .unsaved-note::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--focus); }
 .unsaved-note[hidden] { display: none; }
@@ -1466,3 +1474,28 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   .public-page .games-table .col-result { width: auto; }
   .public-page .games-table .team-tag { display: none; }
 }
+
+/* FIDE report */
+.report-card { display: flex; flex-direction: column; gap: 14px; }
+.report-card h2, .report-card .report-facts { margin: 0; }
+.report-checks { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.report-checks li { padding: 8px 12px; border-left: 3px solid var(--warning); background: var(--warning-soft); }
+.report-checks li.is-error { border-left-color: var(--error); }
+.report-fill { margin-bottom: 16px; align-items: flex-start; }
+.report-fill p { margin: 0 0 4px; }
+.report-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 16px; }
+.report-facts dt { color: var(--ink-muted); }
+.report-facts dd { margin: 0; }
+.report-table input, .report-table select, .report-card textarea {
+  padding: 6px 8px; font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: 0;
+}
+.report-card textarea { width: 100%; padding: 10px 12px; resize: vertical; }
+.report-table input:focus, .report-table select:focus, .report-card textarea:focus {
+  outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent;
+}
+.report-table .input-id { width: 9em; }
+.report-table .input-fed { width: 4em; text-transform: uppercase; }
+.report-table .input-rating { width: 5em; }
+.report-table .field-error { margin: 2px 0 0; }
+.input-short { max-width: 6em; text-transform: uppercase; }

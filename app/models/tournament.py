@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -75,6 +75,11 @@ class Tournament(Base):
     status: Mapped[str] = mapped_column(String(20), default=TournamentStatus.UPCOMING, index=True)
     time_control: Mapped[str | None] = mapped_column(String(30))
     location: Mapped[str | None] = mapped_column(String(100))
+    # For the FIDE rating report (TRF)
+    city: Mapped[str | None] = mapped_column(String(60))
+    federation: Mapped[str | None] = mapped_column(String(3))  # FIDE code, e.g. "SWE"
+    chief_arbiter: Mapped[str | None] = mapped_column(String(100))  # "Name, FIDE ID" as typed
+    deputy_arbiters: Mapped[str | None] = mapped_column(Text)  # one per line
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     rounds: Mapped[int | None]
@@ -222,6 +227,12 @@ class TournamentPlayer(Base):
     # Left the tournament early: the number of rounds already paired when they withdrew
     # (0 = before round 1). They keep their games and points but are no longer paired.
     withdrawn_after_round: Mapped[int | None]
+    # For the FIDE rating report (TRF); filled in on the report page
+    fide_id: Mapped[str | None] = mapped_column(String(11))
+    federation: Mapped[str | None] = mapped_column(String(3))
+    sex: Mapped[str | None] = mapped_column(String(1))  # "m" / "w" as in TRF
+    title: Mapped[str | None] = mapped_column(String(3))  # GM, IM, WGM, FM, WIM, CM, WFM, WCM
+    fide_rating: Mapped[int | None]
 
     @property
     def is_active(self) -> bool:

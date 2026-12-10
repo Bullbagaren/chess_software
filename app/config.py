@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     # Login cookie only sent over https. On for a public server (docker-compose.server.yml);
     # off on the LAN, where the app is also used over plain http on port 8000
     secure_cookies: bool = False
+    # A new server without an admin offers /register to set one up. Off on a public server
+    # (docker-compose.server.yml): there the first admin is made with scripts/create_user.py
+    # before the server is started, so nobody else can get there first
+    first_run_setup: bool = True
 
 
 @lru_cache

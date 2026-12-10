@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models import Role, User
 from app.security import hash_password, verify_password
 from app.services import platforms
@@ -64,8 +65,9 @@ def admin_exists(db: Session) -> bool:
 
 def registration_open(db: Session) -> bool:
     """There is no public sign-up: admins create accounts. The only exception is a brand-new
-    server without any admin, where the first admin account is set up on the website."""
-    return not admin_exists(db)
+    server without any admin, where the first admin account is set up on the website
+    (unless FIRST_RUN_SETUP is off: then only scripts/create_user.py makes it)."""
+    return settings.first_run_setup and not admin_exists(db)
 
 
 def _validate(

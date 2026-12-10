@@ -1,17 +1,27 @@
-# Public server with a domain: run with both files
-#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
-# Set DOMAIN in .env first, see Caddyfile.server.
+# Public server with a domain. Use both files in every command:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml <command>
+#
+# First start:
+#   1. Set DOMAIN in .env (see Caddyfile.server)
+#   2. Build:              ... build
+#   3. Make the admin:     ... run --rm app python scripts/create_user.py \
+#                              --username boss --email boss@example.com --role admin
+#      (asks for the password; sets up the database; nothing is reachable yet)
+#   4. Start:              ... up -d
 #
 # Differences from the LAN setup:
 #   - Caddy listens on 80/443 with a Let's Encrypt certificate for DOMAIN
 #   - the app's own port 8000 is not published: everything goes through Caddy (https)
 #   - the login cookie is marked Secure, so browsers only send it over https
+#   - no first-admin setup on the website (/register): the admin is made in step 3, so
+#     nobody who finds the new server first can make themselves admin
 
 services:
   app:
     ports: !reset []
     environment:
       SECURE_COOKIES: "true"
+      FIRST_RUN_SETUP: "false"
 
   https:
     ports: !override

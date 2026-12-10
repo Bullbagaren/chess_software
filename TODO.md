@@ -137,7 +137,7 @@ Three pillars: **Tournament management**, **Game analysis**, and **Lichess / Che
 - [x] Integration tests for Lichess / Chess.com / SSF clients (faked; tests never call the real sites)
 - [x] Error handling: unknown username, network failures, API downtime
 - [ ] Error handling: engine crash during analysis
-- [ ] Security: rate-limit login (see 9)
+- [x] Security: rate-limit login (see 9)
 - [ ] Security: CSRF — *partly:* SameSite=Lax cookies only
 - [x] Security: secret key handling (random per server)
 - [ ] Responsive UI — *partly:* scanner and public pages work on phones; check the rest
@@ -159,7 +159,7 @@ Needed before the app is reachable from the internet; the LAN setup keeps workin
 - [x] Compose override (`docker-compose.server.yml`): app port 8000 not published, only Caddy reaches the app
 - [ ] Uvicorn trusts forwarded headers only from Caddy (not `--forwarded-allow-ips '*'`)
 - [x] Session cookie marked Secure (HTTPS only): `SECURE_COOKIES=true`, set by the server compose file
-- [ ] Rate-limit login: per IP and per username, short lockout
+- [x] Rate-limit login: failed logins per account + address (5), per account (20), per address (50) in 15 minutes; 429 without checking the password
 - [ ] First admin: created before the server is reachable (`scripts/create_user.py`), or `/register` needs a one-time setup code from `.env`
 
 **Should have**

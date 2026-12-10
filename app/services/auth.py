@@ -28,14 +28,24 @@ class RegistrationError(Exception):
 _DUMMY_HASH = hash_password("not-a-real-password")
 
 
+def find_user(db: Session, login: str) -> User | None:
+    """The account a username or email belongs to."""
+    login = login.strip().lower()
+    return db.scalar(
+        select(User).where((func.lower(User.username) == login) | (User.email == login))
+    )
+
+
+def login_key(db: Session, login: str) -> str:
+    """Names one account however it is typed (username, email, other capitals), so failed
+    logins are counted together; an unknown name is counted as typed."""
+    user = find_user(db, login)
+    return f"user:{user.id}" if user else f"name:{login.strip().lower()[:200]}"
+
+
 def authenticate(db: Session, login: str, password: str) -> User | None:
     """Return the user if `login` (username or email) and password match an active account."""
-    login = login.strip()
-    user = db.scalar(
-        select(User).where(
-            (func.lower(User.username) == login.lower()) | (User.email == login.lower())
-        )
-    )
+    user = find_user(db, login)
     if user is None:
         verify_password(_DUMMY_HASH, password)
         return None

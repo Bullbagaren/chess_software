@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal, get_db
 from app.models import User
 from app.services import auth as auth_service
+from app.services.login_limit import limiter
 from app.templating import templates
 
 router = APIRouter(include_in_schema=False)
@@ -123,8 +124,25 @@ def login(
     password: Annotated[str, Form()] = "",
     next: Annotated[str, Form()] = "/",
 ) -> HTMLResponse | RedirectResponse:
+    account = auth_service.login_key(db, login)
+    address = request.client.host if request.client else "unknown"
+    blocked = limiter.check(account, address)
+    if blocked:
+        # The password isn't even checked, so guessing gains nothing while locked
+        response = _render_login(
+            request,
+            status_code=429,
+            login_value=login,
+            next=_safe_next(next),
+            error=f"Too many failed logins. Try again in {blocked.minutes} minute"
+                  f"{'s' if blocked.minutes != 1 else ''}.",
+        )
+        response.headers["Retry-After"] = str(blocked.retry_after)
+        return response
+
     user = auth_service.authenticate(db, login, password)
     if user is None:
+        limiter.failed(account, address)
         return _render_login(
             request,
             status_code=401,
@@ -132,6 +150,7 @@ def login(
             next=_safe_next(next),
             error="Incorrect username/email or password.",
         )
+    limiter.succeeded(account, address)
     _log_in(request, user)
     if user.must_change_password:  # password set by an admin: choose your own first
         return RedirectResponse("/account/new-password", status_code=303)

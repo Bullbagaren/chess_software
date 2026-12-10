@@ -25,3 +25,13 @@ def _database_schema():
     Base.metadata.create_all(engine)
     yield
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_login_limits():
+    """Failed logins in one test never lock logins in another."""
+    from app.services.login_limit import limiter
+
+    limiter.clear()
+    yield
+    limiter.clear()

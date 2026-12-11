@@ -4,7 +4,6 @@
 
 {% block title %}{{ t.name }} · Chess Software{% endblock %}
 
-{% set pairable_formats = ["round_robin", "swiss", "schackfyran"] %}
 {% set can_pair = is_arbiter and t.status != "finished" and not t.all_rounds_paired %}
 {% set missing_now = t.missing_results %}
 
@@ -48,15 +47,13 @@
     <a class="btn btn-primary" href="/tournaments/{{ t.id }}/fide-report"
        title="The tournament report file (TRF) for FIDE rating">FIDE report</a>
     {% endif %}
-    {% if can_pair and t.format in pairable_formats and not missing_warning %}
+    {% if can_pair and not missing_warning %}
       <div class="pair-action">
         {{ pair_form("Pair round " ~ t.next_round_number) }}
         {% if missing_now %}
           <span class="pair-note" id="pair-missing"><span class="warn-dot" aria-hidden="true"></span><span class="pair-missing-text">{{ missing_now | length }} result{{ "s" if missing_now | length != 1 }} missing</span></span>
         {% endif %}
       </div>
-    {% elif is_arbiter and t.format not in pairable_formats %}
-      <span class="subtle small">Pairing for {{ t.format_label | lower }} isn't available yet.</span>
     {% elif is_arbiter and t.all_rounds_paired %}
       <span class="subtle small">All {{ t.rounds }} rounds paired.</span>
     {% endif %}
@@ -119,7 +116,7 @@
 
   {% if not selected_round %}
     <div class="empty-state compact padded-x">
-      <p class="subtle">No rounds yet.{% if can_pair and t.format in pairable_formats %} Press <strong>Pair round 1</strong> to start.{% endif %}</p>
+      <p class="subtle">No rounds yet.{% if can_pair %} Press <strong>Pair round 1</strong> to start.{% endif %}</p>
     </div>
   {% else %}
     {% set r = selected_round %}

@@ -1,7 +1,7 @@
 """Scoreboard: player and team standings for a tournament.
 
 Points per format:
-  Swiss / round robin / knockout   win 1, draw ½, loss 0
+  Swiss / round robin              win 1, draw ½, loss 0
   Schackfyran (Monrad)             win 3, draw 2, loss 1
 A bye counts as a win: the win's points, and a W in the wins / draws / losses record.
 Games without a result give no points yet; they are counted as `pending`.

@@ -35,13 +35,11 @@ TYPE_CODES = {  # 192: from FIDE's Tournament-Type Code Table
     TournamentFormat.SWISS: "FIDE_DUTCH",  # bbpPairings: FIDE (Dutch) system
     TournamentFormat.ROUND_ROBIN: "FIDE_ROUNDROBIN",  # Berger tables
     TournamentFormat.SCHACKFYRAN: "CUSTOM_SWISS",  # Monrad within tables
-    TournamentFormat.KNOCKOUT: "CUSTOM_KNOCKOUT",
 }
 TYPE_TEXT = {  # 092: free text
     TournamentFormat.SWISS: "Swiss (FIDE Dutch system)",
     TournamentFormat.ROUND_ROBIN: "Round robin",
     TournamentFormat.SCHACKFYRAN: "Schackfyran (Monrad within tables)",
-    TournamentFormat.KNOCKOUT: "Knockout",
 }
 
 RESULT_CODES = {  # (white's code, black's code) for a played game

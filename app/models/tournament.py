@@ -10,7 +10,6 @@ from app.database import Base
 class TournamentFormat(StrEnum):
     ROUND_ROBIN = "round_robin"
     SWISS = "swiss"
-    KNOCKOUT = "knockout"
     SCHACKFYRAN = "schackfyran"  # Swedish format, pairing in app/services/pairing/schackfyran.py
 
     @property
@@ -18,7 +17,6 @@ class TournamentFormat(StrEnum):
         return {
             "round_robin": "Round robin",
             "swiss": "Swiss",
-            "knockout": "Knockout",
             "schackfyran": "Schackfyran",
         }[self.value]
 

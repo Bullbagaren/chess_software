@@ -16,7 +16,6 @@ Formats:
   swiss         FIDE (Dutch) system C.04.3, Feb 2026 rules — computed by the bbpPairings
                 engine (installed in the Docker image), the engine of FIDE-endorsed SwissSys
   schackfyran   Monrad within tables, teams kept apart — pure Python
-  knockout      not implemented yet
 """
 
 from dataclasses import dataclass

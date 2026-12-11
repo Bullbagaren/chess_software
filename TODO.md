@@ -55,7 +55,6 @@ Three pillars: **Tournament management**, **Game analysis**, and **Lichess / Che
   - [x] Round robin (incl. double round robin, FIDE Berger tables)
   - [x] Swiss system (FIDE Dutch via bbpPairings; byes left exactly as FIDE's program gives them)
   - [x] Schackfyran (Monrad within tables, team standings, table layout)
-  - [ ] Knockout / bracket (`app/services/pairing/knockout.py` is empty)
 - [x] Add / withdraw / reinstate players
 - [ ] Import player list (CSV upload)
 - [x] Seeding by rating
@@ -179,7 +178,7 @@ Needed before the app is reachable from the internet; the LAN setup keeps workin
 
 ## Suggested order (from here)
 1. Server hosting essentials (9, must have) on the `server` branch
-2. Knockout pairing, forfeits, crosstable (3)
+2. Forfeits, crosstable (3)
 3. Fetch latest game + background sync + rating snapshots (5, 6, 7)
 4. Full-game analysis jobs, eval graph, move classification (4)
 5. Stats page (7)

@@ -35,7 +35,7 @@ EXAMPLES = [
     },
     {
         "name": "Spring Blitz Cup (example)",
-        "format": "knockout",
+        "format": "swiss",
         "status": TournamentStatus.UPCOMING,
         "time_control": "3+2",
         "location": "Chess club",

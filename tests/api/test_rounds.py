@@ -253,13 +253,6 @@ def test_upcoming_tournament_starts_when_round_one_is_paired():
         assert db.get(Tournament, tid).status == "ongoing"
 
 
-def test_knockout_has_no_pairing_yet():
-    organizer = make_arbiter()
-    tid = make_tournament(organizer, "knockout", 4)
-    page = client_for(organizer).get(f"/tournaments/{tid}").text
-    assert "Pair round 1" not in page and "isn't available yet" in page
-
-
 def test_schackfyran_draws_tables_and_pairs_within_them():
     organizer = make_arbiter()
     tid = make_tournament(organizer, "schackfyran", 40, rounds="5", boards_per_table="5")

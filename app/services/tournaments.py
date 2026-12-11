@@ -133,8 +133,6 @@ def default_rounds(fmt: TournamentFormat, player_count: int) -> int | None:
         return schackfyran.number_of_rounds(player_count)
     if fmt == TournamentFormat.ROUND_ROBIN:
         return round_robin.number_of_rounds(player_count)
-    if fmt == TournamentFormat.KNOCKOUT:
-        return math.ceil(math.log2(player_count))
     # Swiss: enough rounds to find a clear winner, a common rule of thumb
     return min(math.ceil(math.log2(player_count)) + 2, player_count - 1)
 

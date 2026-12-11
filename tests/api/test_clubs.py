@@ -34,9 +34,9 @@ def test_create_form_has_a_club_column_for_individual_formats():
     assert 'data-team-label="Club"' in page and 'data-team-label="Team"' in page
 
 
-def test_club_is_optional_and_shown_for_swiss_round_robin_and_knockout():
+def test_club_is_optional_and_shown_for_swiss_and_round_robin():
     client = client_for(make_arbiter())
-    for fmt, extra in (("swiss", {"rounds": "3"}), ("round_robin", {}), ("knockout", {})):
+    for fmt, extra in (("swiss", {"rounds": "3"}), ("round_robin", {})):
         tid = create(
             client, fmt,
             [("Anna", "SK Rockaden"), ("Erik", "Lunds ASK"), ("Sara", "")],  # Sara: no club

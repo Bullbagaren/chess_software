@@ -33,6 +33,7 @@ def _render_engines(request: Request, db, status_code: int = 200, **context) -> 
             "active_page": "admin",
             "engines": engines.list_engines(db),
             "max_mb": settings.engine_max_upload_mb,
+            "uploads_allowed": settings.engine_uploads,
             "error": None,
             "name_value": "",
             **context,
@@ -63,6 +64,14 @@ async def upload_engine(
 ) -> HTMLResponse | RedirectResponse:
     if redirect := _require_admin(request, user):
         return redirect
+    if not settings.engine_uploads:
+        # Refused before the file is even read
+        return await run_in_threadpool(
+            lambda: _render_engines(
+                request, db, status_code=403,
+                error="Engine uploads are turned off on this server.",
+            )
+        )
     form = await request.form(max_part_size=settings.engine_max_upload_mb * 1024 * 1024)
     upload = form.get("file")
     name = str(form.get("name", ""))

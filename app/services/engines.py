@@ -111,7 +111,7 @@ def verify(path: Path) -> tuple[str, str]:
 
 
 def add_engine(
-    db: Session, *, name: str, filename: str, data: bytes, uploaded_by: User
+    db: Session, *, name: str, filename: str, data: bytes, uploaded_by: User | None
 ) -> Engine:
     """Store, verify and register an uploaded engine. Nothing is kept if it fails."""
     if not data:
@@ -148,7 +148,7 @@ def add_engine(
         path=str(target.relative_to(engines_dir()).as_posix()),
         size_bytes=len(program),
         sha256=hashlib.sha256(program).hexdigest(),
-        uploaded_by_id=uploaded_by.id,
+        uploaded_by_id=uploaded_by.id if uploaded_by else None,  # None: added by script
     )
     db.add(engine)
     db.commit()

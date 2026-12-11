@@ -51,11 +51,27 @@
   </div>
   {% else %}
   <div class="empty-state compact padded-x">
-    <p class="subtle">No engines yet. Upload one below — players can't run engine analysis until you do.</p>
+    <p class="subtle">No engines yet{% if uploads_allowed %}. Upload one below{% endif %} — players can't run engine analysis until one is added.</p>
   </div>
   {% endif %}
 </section>
 
+{% if not uploads_allowed %}
+<section class="card" id="upload" aria-labelledby="upload-title">
+  <div class="card-head">
+    <h2 id="upload-title">Uploads are turned off</h2>
+  </div>
+  {% if error %}<div class="form-alert" role="alert">{{ error }}</div>{% endif %}
+  <div class="upload-help subtle small">
+    <p>
+      Engines run as programs on the server, so on this server they can't be uploaded on the website.
+      Whoever runs the server adds them on the server itself, e.g. the Linux build of Stockfish:
+    </p>
+    <pre class="code-block">docker compose exec -T app python scripts/add_engine.py - --filename stockfish.tar &lt; stockfish.tar</pre>
+    <p>Installed engines can still be removed here. To allow uploads, set <code>ENGINE_UPLOADS=true</code>.</p>
+  </div>
+</section>
+{% else %}
 <section class="card" id="upload" aria-labelledby="upload-title">
   <div class="card-head">
     <h2 id="upload-title">Upload an engine</h2>
@@ -87,6 +103,7 @@
     </div>
   </form>
 </section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}

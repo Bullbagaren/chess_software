@@ -234,3 +234,53 @@ def test_invalid_position_and_game_over():
     mate = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"  # fool's mate
     r = player.post("/analysis/engine", json={"engine_id": engine.id, "fen": mate})
     assert r.status_code == 200 and r.json()["lines"] == []
+
+
+# ---------------------------------------------------------------- uploads turned off
+
+@pytest.fixture
+def uploads_off(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "engine_uploads", False)
+
+
+def test_uploads_off_refuses_the_file_and_hides_the_form(uploads_off):
+    admin = client_for(make_user(Role.ADMIN))
+    r = upload(admin, FAKE_ENGINE, "fakefish.py")
+    assert r.status_code == 403
+    assert "Engine uploads are turned off on this server." in text(r)
+    assert installed() == []
+    page = text(admin.get("/admin/engines"))
+    assert "Uploads are turned off" in page
+    assert 'enctype="multipart/form-data"' not in page
+    assert "scripts/add_engine.py" in page
+
+
+def test_uploads_off_still_lets_admins_remove_engines(uploads_off, monkeypatch):
+    monkeypatch.setattr(engines, "verify", lambda path: ("FakeFish 1.0", "Test Suite"))
+    with SessionLocal() as db:
+        engine = engines.add_engine(db, name="Old", filename="old", data=b"x", uploaded_by=None)
+    admin = client_for(make_user(Role.ADMIN))
+    r = admin.post(f"/admin/engines/{engine.id}/delete", follow_redirects=False)
+    assert r.status_code == 303 and installed() == []
+
+
+def test_script_adds_an_engine_from_stdin(monkeypatch, capsys):
+    import io
+
+    from scripts import add_engine
+
+    monkeypatch.setattr(engines, "verify", lambda path: ("FakeFish 1.0", "Test Suite"))
+    code = add_engine.main(["-", "--filename", "fakefish", "--name", "Club engine"],
+                           stdin=io.BytesIO(FAKE_ENGINE))
+    assert code == 0 and "Added 'Club engine'" in capsys.readouterr().out
+    (engine,) = installed()
+    assert engine.uploaded_by_id is None and engine.uci_name == "FakeFish 1.0"
+
+
+def test_script_reports_a_bad_file(capsys):
+    from scripts import add_engine
+
+    assert add_engine.main(["/no/such/engine"]) == 1
+    assert "Can't read" in capsys.readouterr().err

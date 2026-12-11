@@ -8,6 +8,7 @@
 #                              --username boss --email boss@example.com --role admin
 #      (asks for the password; sets up the database; nothing is reachable yet)
 #   4. Start:              ... up -d
+#   5. Add an engine:      ... exec -T app python scripts/add_engine.py - --filename stockfish.tar < stockfish.tar
 #
 # Differences from the LAN setup:
 #   - Caddy listens on 80/443 with a Let's Encrypt certificate for DOMAIN
@@ -15,6 +16,8 @@
 #   - the login cookie is marked Secure, so browsers only send it over https
 #   - no first-admin setup on the website (/register): the admin is made in step 3, so
 #     nobody who finds the new server first can make themselves admin
+#   - engines can't be uploaded on the website (they run as programs on the server);
+#     they are added on the server itself in step 5
 
 services:
   app:
@@ -22,6 +25,7 @@ services:
     environment:
       SECURE_COOKIES: "true"
       FIRST_RUN_SETUP: "false"
+      ENGINE_UPLOADS: "false"
 
   https:
     ports: !override

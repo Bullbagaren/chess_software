@@ -163,7 +163,7 @@ Needed before the app is reachable from the internet; the LAN setup keeps workin
 - [x] First admin: created before the server is reachable (`scripts/create_user.py` via `docker compose run`); `FIRST_RUN_SETUP=false` keeps `/register` closed on the server
 
 **Should have**
-- [ ] Setting to turn engine uploads off (uploaded engines run as programs on the server)
+- [x] Setting to turn engine uploads off (`ENGINE_UPLOADS=false`, set by the server compose file; engines then added with `scripts/add_engine.py`)
 - [x] Security headers in Caddy: HSTS, `X-Content-Type-Options`, `frame-ancestors`, `Referrer-Policy`
 - [ ] Daily backups (cron) copied off the server; restore tested
 - [ ] Rebuild the image regularly for Python / library security fixes

@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     engine_max_concurrent: int = 2
     # Largest engine upload (Stockfish with its built-in network is ~80 MB)
     engine_max_upload_mb: int = 300
+    # Admins may upload engines on the website. Uploaded engines run as programs on the
+    # server, so a stolen admin login could run anything. Off on a public server
+    # (docker-compose.server.yml): engines are then added with scripts/add_engine.py
+    engine_uploads: bool = True
     # Check linked Lichess / Chess.com usernames against the platforms' public APIs
     # (needs internet; off = names are only checked for their format)
     platform_lookup: bool = True
